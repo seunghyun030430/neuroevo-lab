@@ -70,9 +70,30 @@ def test_mlp_hebb_without_plasticity_equals_mlp(worlds):
     np.testing.assert_allclose(simulate(q[None], b, worlds, T), simulate(p[None], a, worlds, T), rtol=1e-5, atol=1e-6)
 
 
-def test_reversed_start_probe():
-    w = make_worlds(2, 4, "reversed_start")
-    assert (w["type_val"][:, 0, 0] < 0).all() and (w["wp"][:, 7] < 0).all()
+def test_food_values_redrawn_every_life():
+    w = make_worlds(2, 200, "train")
+    tv = w["type_val"]
+    # every life: two toxic and two nutritious types; consecutive tables differ in toxic set
+    assert ((tv < 0).sum(-1) == 2).all()
+    assert ((tv[:, 0] < 0) != (tv[:, 1] < 0)).any(-1).all()
+    # no type is toxic more often than chance -> no inherited preference can help
+    p_toxic = (tv[:, 0] < 0).mean(0)
+    assert np.all(np.abs(p_toxic - 0.5) < 0.12)
+
+
+def test_meal_order_stats_count_every_meal(worlds):
+    from pneuro.constants import NORD, S_NORD, S_NUT, S_TORD, S_TOX
+    spec = build_spec("gru")
+    P = np.stack([init_params(spec, np.random.default_rng(i), 0.5) for i in range(8)])
+    st = simulate(P, spec, worlds, T)
+    np.testing.assert_allclose(st[..., S_TORD:S_TORD + NORD].sum(-1), st[..., S_TOX])
+    np.testing.assert_allclose(st[..., S_NORD:S_NORD + NORD].sum(-1), st[..., S_NUT])
+
+
+def test_novel_foods_use_unseen_visuals():
+    from pneuro.worlds import PALETTE
+    w = make_worlds(3, 2, "ood_novel_foods")
+    assert not np.isclose(w["type_vis"][0][:, None, :3], PALETTE[None, :, :3]).all(-1).any()
 
 
 def test_hebbian_traces_change(worlds):

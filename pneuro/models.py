@@ -6,11 +6,12 @@ import numpy as np
 from .constants import (ARCH_GRU, ARCH_MLP, ARCH_MLP_HEBB, ARCH_PYR, ARCH_PYR_ADD,
                         ARCH_PYR_HEBB, DE, DI, D_IN, N_OUT)
 
-ARCH_IDS = {"mlp": ARCH_MLP, "gru": ARCH_GRU, "pyr": ARCH_PYR,
+ARCH_IDS = {"mlp": ARCH_MLP, "mlp_small": ARCH_MLP, "gru": ARCH_GRU, "pyr": ARCH_PYR,
             "pyr_hebb": ARCH_PYR_HEBB, "pyr_add": ARCH_PYR_ADD, "mlp_hebb": ARCH_MLP_HEBB}
 
 DEFAULT_SIZES = {
     "mlp": dict(H=24),
+    "mlp_small": dict(H=16),   # size-matched control for the pyramidal cores (~1.4k params)
     "mlp_hebb": dict(H=24),
     "gru": dict(H=12),
     "pyr": dict(N=16, B=4, K=12),
@@ -20,6 +21,7 @@ DEFAULT_SIZES = {
 
 LABELS = {
     "mlp": "Point-neuron MLP",
+    "mlp_small": "Point-neuron MLP (size-matched)",
     "gru": "GRU (recurrent)",
     "pyr": "Pyramidal (BAC gating)",
     "pyr_hebb": "Pyramidal + Hebbian",
@@ -44,7 +46,7 @@ class ArchSpec:
 
 def _parts(name, H=0, N=0, B=0, K=0):
     D = D_IN
-    if name in ("mlp", "mlp_hebb"):
+    if name in ("mlp", "mlp_small", "mlp_hebb"):
         parts = [("W1", (H, D)), ("b1", (H,)), ("W2", (H, H)), ("b2", (H,)),
                  ("Wo", (N_OUT, H)), ("bo", (N_OUT,))]
         if name == "mlp_hebb":   # same plasticity parameters as pyr_hebb, per hidden-1 unit

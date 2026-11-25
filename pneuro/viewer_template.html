@@ -9,7 +9,7 @@
   color-scheme: light;
   --bg: #f6f6f4; --surface: #fcfcfb; --surface-2: #f0efec; --line: #e4e3df;
   --ink: #0b0b0b; --ink-2: #52514e; --muted: #8a8984;
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6;
   --good: #0f8a3a; --bad: #d92d20; --burst: #eda100;
   --cold: #2a78d6; --warm: #e34948; --pos: #2a78d6; --neg: #eb6834;
   --terrain-lo: #c9cbc0; --terrain-hi: #f4f3ee; --rock: #3a3a3d; --mud: #9a6a2f;
@@ -20,7 +20,7 @@
     color-scheme: dark;
     --bg: #111110; --surface: #1a1a19; --surface-2: #232321; --line: #33332f;
     --ink: #f0efec; --ink-2: #c3c2b7; --muted: #8d8c85;
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9;
     --good: #2fb35a; --bad: #ef5a4f; --burst: #f2b632;
     --cold: #3987e5; --warm: #e66767; --pos: #3987e5; --neg: #d95926;
     --terrain-lo: #2a2c29; --terrain-hi: #5c5e57; --rock: #0b0b0c; --mud: #b07a35;
@@ -31,7 +31,7 @@
   color-scheme: dark;
   --bg: #111110; --surface: #1a1a19; --surface-2: #232321; --line: #33332f;
   --ink: #f0efec; --ink-2: #c3c2b7; --muted: #8d8c85;
-  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9;
   --good: #2fb35a; --bad: #ef5a4f; --burst: #f2b632;
   --cold: #3987e5; --warm: #e66767; --pos: #3987e5; --neg: #d95926;
   --terrain-lo: #2a2c29; --terrain-hi: #5c5e57; --rock: #0b0b0c; --mud: #b07a35;
@@ -169,14 +169,14 @@ const DATA = /*__DATA__*/null;
 if (!DATA) { document.querySelector('main').innerHTML = '<div class="empty">No data embedded. Run <code>python -m pneuro.export</code>.</div>'; return; }
 const $ = s => document.querySelector(s);
 const K = DATA.consts;
-const SLOT = { pyr_hebb: '--s1', mlp: '--s2', pyr: '--s3', gru: '--s4', pyr_add: '--s5', mlp_hebb: '--s6' };
+const SLOT = { pyr_hebb: '--s1', mlp: '--s2', pyr: '--s3', gru: '--s4', pyr_add: '--s5', mlp_hebb: '--s6', mlp_small: '--s7' };
 const ARCHS = DATA.archs;
 const AMAP = Object.fromEntries(ARCHS.map(a => [a.name, a]));
 const SC = DATA.scenarios;
 let css = {};
 function readCss() {
   const cs = getComputedStyle(document.documentElement);
-  for (const k of ['--bg','--surface','--surface-2','--line','--ink','--ink-2','--muted','--s1','--s2','--s3','--s4','--s5','--s6',
+  for (const k of ['--bg','--surface','--surface-2','--line','--ink','--ink-2','--muted','--s1','--s2','--s3','--s4','--s5','--s6','--s7',
     '--good','--bad','--burst','--cold','--warm','--pos','--neg','--terrain-lo','--terrain-hi','--rock','--mud','--seq-0','--seq-1'])
     css[k] = cs.getPropertyValue(k).trim();
 }
@@ -347,7 +347,7 @@ function drawWorld() {
   const tamb = ep.agent.g(t, 6);
   ctx.fillStyle = rgba(css['--surface'], 0.86); ctx.fillRect(10, 10, 214, dead ? 66 : 48);
   ctx.fillStyle = ink; ctx.font = '600 12px ui-sans-serif, -apple-system, sans-serif';
-  ctx.fillText(`t ${st.t}   ·   value map ${regime ? 'B' : 'A'}${ep.flips.length ? '  (reversals: ' + ep.flips.filter(f => f <= st.t).length + ')' : ''}`, 18, 28);
+  ctx.fillText(`t ${st.t}   ·   food values: draw ${regime + 1}${ep.flips.length ? '  (re-draws: ' + ep.flips.filter(f => f <= st.t).length + ')' : ''}`, 18, 28);
   ctx.font = '12px ui-sans-serif, -apple-system, sans-serif'; ctx.fillStyle = css['--ink-2'];
   ctx.fillText(`ambient ${tamb >= 0 ? '+' : ''}${tamb.toFixed(2)}  ·  climate offset ${to >= 0 ? '+' : ''}${to.toFixed(2)}`, 18, 46);
   if (dead) { ctx.fillStyle = css['--bad']; ctx.font = '600 12px ui-sans-serif, sans-serif'; ctx.fillText(`✕ died at t = ${ep.n}`, 18, 66); }
@@ -633,7 +633,7 @@ function tlLegend() {
   $('#tlLegend').innerHTML = `<span><i style="width:14px;height:2px;background:${colorOf(st.a)}"></i>this brain</span>
     <span><i style="width:14px;height:0;border-top:1px dashed ${css['--muted']}"></i>ambient temperature</span>
     <span><i style="width:14px;height:8px;background:${rgba(css['--good'], .2)}"></i>comfort band</span>
-    <span><i style="width:2px;height:10px;background:${rgba(css['--burst'], .7)}"></i>value-map reversal</span>
+    <span><i style="width:2px;height:10px;background:${rgba(css['--burst'], .7)}"></i>food values re-drawn</span>
     <span style="color:${css['--good']}">▲</span><span style="margin-left:-10px">nutritious meal</span>
     <span style="color:${css['--bad']}">▼</span><span style="margin-left:-10px">toxic meal (mistake)</span>`;
 }
@@ -781,11 +781,16 @@ function renderResults() {
   const card = (cls, title, sub) => { const d = document.createElement('div'); d.className = 'panel chart ' + (cls || ''); d.innerHTML = `<h3>${title}</h3><p>${sub}</p>${legendHtml(archs)}`; grid.appendChild(d); return d; };
   groupedBars(card('wide', 'Fitness — in-distribution vs OOD extremes', 'Survival fraction + 0.5 × energy acquired; the same quantity selection optimised.'), R, 'fitness', { archs, label: 'fitness' });
   groupedBars(card('wide', 'Zero-shot survival rate', 'Fraction of unseen worlds in which the agent is still alive at the end of the episode.'), R, 'survival_full', { archs, label: 'survival', pct: true, max: 1 });
-  for (const s of ['reversed_start', 'ood_frequent_flip']) {
+  const MEAL_X = [2, 5, 8.5, 13, 18];   // midpoints of meal-order bins 1–3, 4–6, 7–10, 11–15, 16+
+  for (const s of ['train', 'ood_novel_foods']) {
+    const series = archs.map(a => { const rs = R.rows.filter(r => r.arch === a && r.scenario === s);
+      return { arch: a, pts: rs[0].meal_curve.map((_, i) => [MEAL_X[i], agg(rs.map(r => r.meal_curve[i]))[0]]) }; });
+    lineChart(card('', `In-life learning — ${R.scenario_labels[s]}`, s === 'train' ? 'Toxic share by meal number. Food values are re-drawn every life, so a brain that does not learn stays near 50% at every meal; a falling line is learning from experience.' : 'Same, with food colours never seen during evolution: only a learning mechanism, not a memorised colour preference, can lower this line.'), series, { xlabel: 'meal number in this life', pct: true, ymin: 0, markers: true });
+  }
+  { const s = 'ood_frequent_flip';
     const series = archs.map(a => { const rs = R.rows.filter(r => r.arch === a && r.scenario === s);
       return { arch: a, pts: rs[0].adapt_curve.map((_, i) => [ (i + 0.5) * 25, agg(rs.map(r => r.adapt_curve[i]))[0] ]) }; });
-    lineChart(card('', `Adaptation speed — ${R.scenario_labels[s]}`, s === 'reversed_start' ? 'Born against the usual food mapping, never reversed. A memoryless policy stays high; a falling line = learning within a lifetime.' : 'Share of meals that were toxic, by time since the food value-mapping last changed.'), series, { xlabel: s === 'reversed_start' ? 'ticks since birth' : 'ticks since value-map change', pct: true, ymin: 0, markers: true });
-  }
+    lineChart(card('', `Recovery after a change — ${R.scenario_labels[s]}`, 'Share of meals that were toxic, by time since the food values were last re-drawn.'), series, { xlabel: 'ticks since value change', pct: true, ymin: 0, markers: true }); }
   { const series = archs.map(a => { const rs = R.rows.filter(r => r.arch === a && r.scenario === 'ood_ice_age');
       return { arch: a, pts: rs[0].survival_curve.map((_, i) => [i * 25, agg(rs.map(r => r.survival_curve[i]))[0]]) }; });
     lineChart(card('', 'Survival curve — Ice age', 'Fraction alive over time; the climate drops sharply at t = 120.'), series, { xlabel: 'tick', pct: true, ymin: 0, ymax: 1 }); }
@@ -793,14 +798,15 @@ function renderResults() {
       return { arch: a, band: cs.length > 1, pts: [...Array(n)].map((_, i) => { const [m, se] = agg(cs.map(c => c[i][1])); return [cs[0][i][0], m, se]; }) }; });
     lineChart(card('', 'Evolution — validation fitness', 'CMA-ES mean scored every 10 generations on 24 fixed validation worlds; band = ± s.e. over seeds.'), series, { xlabel: 'generation' }); }
   // efficiency table
-  const d = card('wide', 'Parameter efficiency', 'Mean fitness over the six OOD scenarios, and per 1,000 parameters.');
-  const rowsH = archs.map(a => { const ood = R.scenarios.filter(s => s !== 'train' && s !== 'reversed_start').map(s => agg(R.rows.filter(r => r.arch === a && r.scenario === s).map(r => r.fitness))[0]);
+  const OOD = R.scenarios.filter(s => s !== 'train');
+  const d = card('wide', 'Parameter efficiency', `Mean fitness over the ${OOD.length} OOD scenarios, and per 1,000 parameters.`);
+  const rowsH = archs.map(a => { const ood = OOD.map(s => agg(R.rows.filter(r => r.arch === a && r.scenario === s).map(r => r.fitness))[0]);
     const mo = ood.reduce((x, y) => x + y, 0) / ood.length, idf = agg(R.rows.filter(r => r.arch === a && r.scenario === 'train').map(r => r.fitness))[0];
-    const tox = agg(R.rows.filter(r => r.arch === a && r.scenario !== 'train' && r.scenario !== 'reversed_start').map(r => r.toxic_ratio))[0];
-    const mr = agg(R.rows.filter(r => r.arch === a && r.scenario === 'reversed_start').map(r => r.mistake_reduction))[0];
+    const tox = agg(R.rows.filter(r => r.arch === a && r.scenario !== 'train').map(r => r.toxic_ratio))[0];
+    const mr = agg(R.rows.filter(r => r.arch === a && r.scenario === 'train').map(r => r.learning_gain))[0];
     return `<tr><td><span style="color:${colorOf(a)}">●</span> ${AMAP[a].label}</td><td>${AMAP[a].n_params.toLocaleString()}</td><td>${idf.toFixed(3)}</td><td>${mo.toFixed(3)}</td><td>${(mo / (AMAP[a].n_params / 1000)).toFixed(3)}</td><td>${(tox * 100).toFixed(1)}%</td><td>${Number.isNaN(mr) ? '–' : (mr * 100).toFixed(0) + '%'}</td></tr>`; }).join('');
   d.querySelector('.lg').remove();
-  d.insertAdjacentHTML('beforeend', `<table class="tbl"><thead><tr><th>Architecture</th><th>Params</th><th>ID fitness</th><th>Mean OOD fitness</th><th>OOD fitness / kparam</th><th>OOD toxic share</th><th>Mistake reduction (reversed start)</th></tr></thead><tbody>${rowsH}</tbody></table>`);
+  d.insertAdjacentHTML('beforeend', `<table class="tbl"><thead><tr><th>Architecture</th><th>Params</th><th>ID fitness</th><th>Mean OOD fitness</th><th>OOD fitness / kparam</th><th>OOD toxic share</th><th>In-life learning gain</th></tr></thead><tbody>${rowsH}</tbody></table>`);
 }
 
 // ------------------------------------------------------------ tabs, theme, resize

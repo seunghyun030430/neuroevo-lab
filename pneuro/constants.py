@@ -11,7 +11,9 @@ WSIZE = 64.0            # world side length (world units)
 G = 128                 # resolution of static fields (height, friction, SDF, temperature)
 CELL = WSIZE / (G - 1)  # world units per grid cell
 HSCALE = 6.0            # height field amplitude (world units) at roughness 1.0
-NF_MAX = 128            # max food items per world
+NF_MAX = 192            # max food items per world
+N_FOOD_LO = 130         # food items per training world (uniform range)
+N_FOOD_HI = 180
 K_TYPES = 4             # number of food types (colour + shape)
 
 # ---------------------------------------------------------------- sensing
@@ -40,9 +42,9 @@ METAB = 0.0016          # base metabolism per tick
 MOVE_COST = 0.0015      # * thrust^2
 UPHILL_COST = 0.004     # * height gained
 COLD_COST = 0.002       # * cold excess
-E_FOOD = 0.1            # energy per unit of positive food value
-TOX_DMG = 0.2           # HP lost per unit of negative food value
-TOX_E = 0.03            # energy lost per unit of negative food value (nausea)
+E_FOOD = 0.06           # energy per unit of positive food value
+TOX_DMG = 0.08          # HP lost per unit of negative food value
+TOX_E = 0.02            # energy lost per unit of negative food value (nausea)
 STARVE_DMG = 0.01       # HP lost per tick at zero energy
 TEMP_DMG = 0.02         # HP lost per tick per unit of temperature excess
 REGEN = 0.001           # HP regained per tick when fed and comfortable
@@ -91,7 +93,10 @@ S_TBIN = 10                       # toxic eats per episode bin   [NW]
 S_NBIN = S_TBIN + NW              # nutritious eats per bin      [NW]
 S_TSINCE = S_NBIN + NW            # toxic eats by time-since-change [NSINCE]
 S_NSINCE = S_TSINCE + NSINCE      # nutritious eats by time-since-change [NSINCE]
-NSTAT = S_NSINCE + NSINCE
+NORD = 5                # bins of meal order: meals 1-3, 4-6, 7-10, 11-15, 16+
+S_TORD = S_NSINCE + NSINCE        # toxic eats by meal order   [NORD]
+S_NORD = S_TORD + NORD            # nutritious eats by meal order [NORD]
+NSTAT = S_NORD + NORD
 
 TRACE_CH = 10           # x, y, heading, energy, hp, body temp, ambient temp, thrust, regime, eat intent
 

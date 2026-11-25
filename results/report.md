@@ -8,82 +8,123 @@ Champions evaluated on 64 unseen worlds per scenario, T = 500 ticks. Mean ± s.e
 
 ![survival](ood_survival.png)
 
-![adaptation](adaptation.png)
+![learning](learning.png)
 
 
 ## Fitness
 
-| Architecture | Params | In-distribution | Reversed start | Ice age | Toxic & sparse | Frequent reversals | Novel value mapping | Rugged terrain | Extreme combined |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Pyramidal + Hebbian | 1492 | 0.975 ± 0.008 | 0.770 ± 0.013 | 0.783 ± 0.030 | 0.708 ± 0.020 | 0.887 ± 0.017 | 0.939 ± 0.007 | 0.856 ± 0.007 | 0.640 ± 0.002 |
-| Point-neuron MLP | 2283 | 1.030 ± 0.020 | 0.630 ± 0.011 | 0.791 ± 0.011 | 0.655 ± 0.028 | 0.949 ± 0.012 | 0.927 ± 0.017 | 0.831 ± 0.003 | 0.598 ± 0.018 |
-| Pyramidal (BAC gating) | 1331 | 0.942 ± 0.022 | 0.644 ± 0.057 | 0.740 ± 0.017 | 0.670 ± 0.013 | 0.894 ± 0.026 | 0.898 ± 0.040 | 0.842 ± 0.005 | 0.647 ± 0.009 |
-| GRU (recurrent) | 2883 | 1.006 ± 0.016 | 0.734 ± 0.101 | 0.756 ± 0.017 | 0.668 ± 0.026 | 0.917 ± 0.017 | 0.933 ± 0.010 | 0.840 ± 0.008 | 0.589 ± 0.012 |
-| Pyramidal (additive ablation) | 1331 | 0.990 ± 0.029 | 0.759 ± 0.011 | 0.821 ± 0.028 | 0.699 ± 0.032 | 0.924 ± 0.021 | 0.934 ± 0.027 | 0.866 ± 0.020 | 0.648 ± 0.026 |
-| Point-neuron MLP + Hebbian | 2452 | 0.970 ± 0.005 | 0.593 ± 0.050 | 0.783 ± 0.004 | 0.663 ± 0.010 | 0.894 ± 0.028 | 0.941 ± 0.013 | 0.828 ± 0.010 | 0.603 ± 0.018 |
+| Architecture | Params | In-distribution | Novel food types | Ice age | Toxic & sparse | Frequent reversals | Rugged terrain | Extreme combined |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pyramidal + Hebbian | 1492 | 0.891 ± 0.011 | 0.944 ± 0.014 | 0.873 ± 0.012 | 0.736 ± 0.014 | 0.994 ± 0.011 | 0.956 ± 0.008 | 0.685 ± 0.006 |
+| Point-neuron MLP | 2283 | 0.927 ± 0.007 | 1.035 ± 0.008 | 0.935 ± 0.015 | 0.699 ± 0.022 | 1.044 ± 0.011 | 1.012 ± 0.015 | 0.669 ± 0.014 |
+| Pyramidal (BAC gating) | 1331 | 0.863 ± 0.006 | 0.924 ± 0.004 | 0.843 ± 0.005 | 0.752 ± 0.017 | 0.969 ± 0.013 | 0.935 ± 0.017 | 0.666 ± 0.004 |
+| GRU (recurrent) | 2883 | 0.951 ± 0.017 | 0.989 ± 0.005 | 0.924 ± 0.025 | 0.695 ± 0.017 | 1.090 ± 0.022 | 0.997 ± 0.021 | 0.663 ± 0.014 |
+| Pyramidal (additive ablation) | 1331 | 0.927 ± 0.020 | 0.974 ± 0.039 | 0.909 ± 0.041 | 0.727 ± 0.014 | 1.032 ± 0.023 | 0.960 ± 0.022 | 0.677 ± 0.008 |
+| Point-neuron MLP + Hebbian | 2452 | 0.912 ± 0.011 | 0.954 ± 0.010 | 0.910 ± 0.024 | 0.745 ± 0.022 | 1.024 ± 0.015 | 0.971 ± 0.017 | 0.668 ± 0.011 |
+| Point-neuron MLP (size-matched) | 1395 | 0.938 ± 0.014 | 0.979 ± 0.009 | 0.939 ± 0.031 | 0.720 ± 0.018 | 1.061 ± 0.010 | 0.989 ± 0.012 | 0.663 ± 0.006 |
 
 ## Survival rate
 
-| Architecture | Params | In-distribution | Reversed start | Ice age | Toxic & sparse | Frequent reversals | Novel value mapping | Rugged terrain | Extreme combined |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Pyramidal + Hebbian | 1492 | 0.375 ± 0.018 | 0.104 ± 0.010 | 0.104 ± 0.005 | 0.042 ± 0.010 | 0.292 ± 0.032 | 0.333 ± 0.021 | 0.234 ± 0.016 | 0.000 ± 0.000 |
-| Point-neuron MLP | 2283 | 0.391 ± 0.033 | 0.016 ± 0.009 | 0.089 ± 0.019 | 0.021 ± 0.014 | 0.302 ± 0.051 | 0.245 ± 0.036 | 0.172 ± 0.000 | 0.000 ± 0.000 |
-| Pyramidal (BAC gating) | 1331 | 0.339 ± 0.029 | 0.042 ± 0.023 | 0.094 ± 0.009 | 0.010 ± 0.005 | 0.286 ± 0.079 | 0.245 ± 0.052 | 0.271 ± 0.029 | 0.010 ± 0.005 |
-| GRU (recurrent) | 2883 | 0.328 ± 0.048 | 0.094 ± 0.065 | 0.068 ± 0.019 | 0.016 ± 0.009 | 0.271 ± 0.036 | 0.266 ± 0.027 | 0.167 ± 0.021 | 0.000 ± 0.000 |
-| Pyramidal (additive ablation) | 1331 | 0.375 ± 0.045 | 0.057 ± 0.014 | 0.109 ± 0.031 | 0.031 ± 0.024 | 0.260 ± 0.005 | 0.297 ± 0.048 | 0.234 ± 0.018 | 0.000 ± 0.000 |
-| Point-neuron MLP + Hebbian | 2452 | 0.365 ± 0.014 | 0.005 ± 0.005 | 0.089 ± 0.005 | 0.016 ± 0.009 | 0.229 ± 0.057 | 0.266 ± 0.024 | 0.193 ± 0.014 | 0.000 ± 0.000 |
+| Architecture | Params | In-distribution | Novel food types | Ice age | Toxic & sparse | Frequent reversals | Rugged terrain | Extreme combined |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pyramidal + Hebbian | 1492 | 0.256 ± 0.016 | 0.291 ± 0.006 | 0.138 ± 0.009 | 0.034 ± 0.019 | 0.412 ± 0.022 | 0.303 ± 0.023 | 0.003 ± 0.003 |
+| Point-neuron MLP | 2283 | 0.231 ± 0.019 | 0.366 ± 0.014 | 0.116 ± 0.012 | 0.009 ± 0.006 | 0.397 ± 0.018 | 0.269 ± 0.021 | 0.003 ± 0.003 |
+| Pyramidal (BAC gating) | 1331 | 0.266 ± 0.021 | 0.297 ± 0.022 | 0.106 ± 0.019 | 0.019 ± 0.006 | 0.378 ± 0.018 | 0.263 ± 0.022 | 0.000 ± 0.000 |
+| GRU (recurrent) | 2883 | 0.272 ± 0.011 | 0.287 ± 0.019 | 0.116 ± 0.012 | 0.000 ± 0.000 | 0.447 ± 0.017 | 0.250 ± 0.021 | 0.000 ± 0.000 |
+| Pyramidal (additive ablation) | 1331 | 0.266 ± 0.016 | 0.291 ± 0.034 | 0.125 ± 0.020 | 0.009 ± 0.004 | 0.416 ± 0.018 | 0.234 ± 0.013 | 0.000 ± 0.000 |
+| Point-neuron MLP + Hebbian | 2452 | 0.212 ± 0.009 | 0.222 ± 0.011 | 0.116 ± 0.027 | 0.041 ± 0.019 | 0.372 ± 0.022 | 0.200 ± 0.008 | 0.003 ± 0.003 |
+| Point-neuron MLP (size-matched) | 1395 | 0.247 ± 0.039 | 0.300 ± 0.024 | 0.128 ± 0.040 | 0.016 ± 0.009 | 0.384 ± 0.035 | 0.237 ± 0.009 | 0.000 ± 0.000 |
 
 ## Survival at T/2 (initial)
 
-| Architecture | Params | In-distribution | Reversed start | Ice age | Toxic & sparse | Frequent reversals | Novel value mapping | Rugged terrain | Extreme combined |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Pyramidal + Hebbian | 1492 | 0.927 ± 0.005 | 0.734 ± 0.036 | 0.833 ± 0.019 | 0.823 ± 0.023 | 0.854 ± 0.014 | 0.880 ± 0.019 | 0.833 ± 0.014 | 0.781 ± 0.016 |
-| Point-neuron MLP | 2283 | 0.901 ± 0.014 | 0.708 ± 0.014 | 0.661 ± 0.010 | 0.781 ± 0.045 | 0.901 ± 0.014 | 0.865 ± 0.005 | 0.797 ± 0.016 | 0.646 ± 0.055 |
-| Pyramidal (BAC gating) | 1331 | 0.833 ± 0.036 | 0.630 ± 0.072 | 0.688 ± 0.068 | 0.776 ± 0.023 | 0.807 ± 0.032 | 0.812 ± 0.063 | 0.771 ± 0.010 | 0.807 ± 0.014 |
-| GRU (recurrent) | 2883 | 0.870 ± 0.036 | 0.750 ± 0.098 | 0.672 ± 0.059 | 0.781 ± 0.041 | 0.854 ± 0.046 | 0.854 ± 0.054 | 0.781 ± 0.041 | 0.635 ± 0.065 |
-| Pyramidal (additive ablation) | 1331 | 0.901 ± 0.029 | 0.802 ± 0.043 | 0.849 ± 0.023 | 0.812 ± 0.039 | 0.849 ± 0.034 | 0.901 ± 0.028 | 0.797 ± 0.024 | 0.823 ± 0.046 |
-| Point-neuron MLP + Hebbian | 2452 | 0.839 ± 0.036 | 0.625 ± 0.125 | 0.677 ± 0.043 | 0.807 ± 0.014 | 0.833 ± 0.042 | 0.839 ± 0.045 | 0.750 ± 0.056 | 0.698 ± 0.058 |
+| Architecture | Params | In-distribution | Novel food types | Ice age | Toxic & sparse | Frequent reversals | Rugged terrain | Extreme combined |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pyramidal + Hebbian | 1492 | 0.794 ± 0.019 | 0.859 ± 0.014 | 0.887 ± 0.024 | 0.856 ± 0.006 | 0.863 ± 0.011 | 0.881 ± 0.014 | 0.903 ± 0.011 |
+| Point-neuron MLP | 2283 | 0.825 ± 0.008 | 0.897 ± 0.011 | 0.884 ± 0.012 | 0.859 ± 0.025 | 0.906 ± 0.005 | 0.931 ± 0.008 | 0.887 ± 0.035 |
+| Pyramidal (BAC gating) | 1331 | 0.766 ± 0.016 | 0.850 ± 0.025 | 0.894 ± 0.011 | 0.859 ± 0.013 | 0.872 ± 0.019 | 0.887 ± 0.011 | 0.894 ± 0.019 |
+| GRU (recurrent) | 2883 | 0.828 ± 0.013 | 0.903 ± 0.009 | 0.878 ± 0.009 | 0.878 ± 0.025 | 0.919 ± 0.008 | 0.916 ± 0.008 | 0.866 ± 0.024 |
+| Pyramidal (additive ablation) | 1331 | 0.831 ± 0.017 | 0.884 ± 0.006 | 0.909 ± 0.021 | 0.897 ± 0.017 | 0.894 ± 0.013 | 0.906 ± 0.009 | 0.934 ± 0.009 |
+| Point-neuron MLP + Hebbian | 2452 | 0.806 ± 0.004 | 0.894 ± 0.010 | 0.900 ± 0.023 | 0.900 ± 0.018 | 0.891 ± 0.013 | 0.909 ± 0.012 | 0.881 ± 0.008 |
+| Point-neuron MLP (size-matched) | 1395 | 0.866 ± 0.012 | 0.909 ± 0.006 | 0.894 ± 0.019 | 0.912 ± 0.018 | 0.903 ± 0.010 | 0.931 ± 0.008 | 0.903 ± 0.008 |
 
 ## Toxic share of meals (lower is better)
 
-| Architecture | Params | In-distribution | Reversed start | Ice age | Toxic & sparse | Frequent reversals | Novel value mapping | Rugged terrain | Extreme combined |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Pyramidal + Hebbian | 1492 | 0.454 ± 0.008 | 0.635 ± 0.015 | 0.508 ± 0.007 | 0.757 ± 0.010 | 0.501 ± 0.013 | 0.476 ± 0.005 | 0.484 ± 0.016 | 0.795 ± 0.011 |
-| Point-neuron MLP | 2283 | 0.376 ± 0.028 | 0.788 ± 0.033 | 0.486 ± 0.010 | 0.774 ± 0.012 | 0.493 ± 0.006 | 0.485 ± 0.011 | 0.498 ± 0.014 | 0.757 ± 0.015 |
-| Pyramidal (BAC gating) | 1331 | 0.439 ± 0.009 | 0.725 ± 0.045 | 0.507 ± 0.012 | 0.764 ± 0.010 | 0.506 ± 0.011 | 0.493 ± 0.011 | 0.512 ± 0.011 | 0.779 ± 0.023 |
-| GRU (recurrent) | 2883 | 0.414 ± 0.038 | 0.679 ± 0.074 | 0.524 ± 0.014 | 0.790 ± 0.012 | 0.506 ± 0.004 | 0.488 ± 0.024 | 0.492 ± 0.009 | 0.779 ± 0.012 |
-| Pyramidal (additive ablation) | 1331 | 0.424 ± 0.021 | 0.664 ± 0.036 | 0.503 ± 0.011 | 0.767 ± 0.025 | 0.507 ± 0.002 | 0.493 ± 0.008 | 0.491 ± 0.011 | 0.777 ± 0.019 |
-| Point-neuron MLP + Hebbian | 2452 | 0.398 ± 0.009 | 0.809 ± 0.012 | 0.471 ± 0.006 | 0.815 ± 0.011 | 0.493 ± 0.016 | 0.436 ± 0.005 | 0.477 ± 0.002 | 0.788 ± 0.022 |
+| Architecture | Params | In-distribution | Novel food types | Ice age | Toxic & sparse | Frequent reversals | Rugged terrain | Extreme combined |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pyramidal + Hebbian | 1492 | 0.516 ± 0.007 | 0.504 ± 0.004 | 0.496 ± 0.005 | 0.782 ± 0.011 | 0.482 ± 0.007 | 0.508 ± 0.009 | 0.741 ± 0.008 |
+| Point-neuron MLP | 2283 | 0.520 ± 0.004 | 0.484 ± 0.003 | 0.503 ± 0.004 | 0.751 ± 0.004 | 0.496 ± 0.006 | 0.502 ± 0.007 | 0.740 ± 0.009 |
+| Pyramidal (BAC gating) | 1331 | 0.522 ± 0.009 | 0.504 ± 0.011 | 0.491 ± 0.010 | 0.758 ± 0.012 | 0.498 ± 0.007 | 0.518 ± 0.006 | 0.767 ± 0.010 |
+| GRU (recurrent) | 2883 | 0.510 ± 0.006 | 0.505 ± 0.005 | 0.516 ± 0.005 | 0.757 ± 0.006 | 0.485 ± 0.008 | 0.502 ± 0.007 | 0.744 ± 0.008 |
+| Pyramidal (additive ablation) | 1331 | 0.504 ± 0.006 | 0.521 ± 0.018 | 0.508 ± 0.011 | 0.771 ± 0.015 | 0.482 ± 0.005 | 0.523 ± 0.005 | 0.757 ± 0.008 |
+| Point-neuron MLP + Hebbian | 2452 | 0.498 ± 0.006 | 0.515 ± 0.007 | 0.500 ± 0.006 | 0.766 ± 0.005 | 0.482 ± 0.011 | 0.502 ± 0.007 | 0.755 ± 0.007 |
+| Point-neuron MLP (size-matched) | 1395 | 0.522 ± 0.008 | 0.497 ± 0.004 | 0.508 ± 0.012 | 0.765 ± 0.011 | 0.480 ± 0.009 | 0.506 ± 0.006 | 0.744 ± 0.003 |
 
-## Within-episode mistake reduction (higher is better)
+## In-life learning gain: 1 − toxic share (meal 7+) / (meals 1–3), higher is better
 
-| Architecture | Params | In-distribution | Reversed start | Ice age | Toxic & sparse | Frequent reversals | Novel value mapping | Rugged terrain | Extreme combined |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Pyramidal + Hebbian | 1492 | -0.105 ± 0.158 | -0.120 ± 0.087 | -0.094 ± 0.076 | 0.006 ± 0.046 | 0.069 ± 0.105 | 0.067 ± 0.036 | -0.124 ± 0.032 | -0.244 ± 0.088 |
-| Point-neuron MLP | 2283 | 0.207 ± 0.110 | 0.017 ± 0.029 | 0.163 ± 0.031 | 0.057 ± 0.081 | 0.137 ± 0.064 | -0.097 ± 0.035 | 0.035 ± 0.075 | -0.037 ± 0.017 |
-| Pyramidal (BAC gating) | 1331 | -0.020 ± 0.057 | -0.090 ± 0.008 | -0.039 ± 0.052 | 0.105 ± 0.037 | -0.031 ± 0.097 | -0.137 ± 0.071 | -0.087 ± 0.057 | -0.156 ± 0.049 |
-| GRU (recurrent) | 2883 | 0.083 ± 0.118 | -0.020 ± 0.049 | 0.145 ± 0.045 | 0.096 ± 0.034 | 0.026 ± 0.105 | 0.018 ± 0.033 | -0.055 ± 0.094 | -0.035 ± 0.026 |
-| Pyramidal (additive ablation) | 1331 | 0.038 ± 0.102 | -0.081 ± 0.008 | 0.095 ± 0.062 | -0.050 ± 0.062 | -0.010 ± 0.038 | -0.073 ± 0.051 | -0.099 ± 0.054 | -0.013 ± 0.026 |
-| Point-neuron MLP + Hebbian | 2452 | 0.147 ± 0.071 | -0.022 ± 0.042 | 0.268 ± 0.028 | 0.009 ± 0.025 | 0.144 ± 0.033 | 0.141 ± 0.032 | 0.127 ± 0.029 | -0.039 ± 0.032 |
+| Architecture | Params | In-distribution | Novel food types | Ice age | Toxic & sparse | Frequent reversals | Rugged terrain | Extreme combined |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pyramidal + Hebbian | 1492 | +0.05 ± 0.02 | -0.07 ± 0.03 | -0.07 ± 0.05 | -0.08 ± 0.05 | -0.01 ± 0.06 | +0.08 ± 0.03 | +0.11 ± 0.19 |
+| Point-neuron MLP | 2283 | +0.10 ± 0.02 | -0.04 ± 0.03 | -0.02 ± 0.03 | -0.05 ± 0.07 | -0.06 ± 0.03 | +0.06 ± 0.02 | +0.04 ± 0.02 |
+| Pyramidal (BAC gating) | 1331 | +0.13 ± 0.03 | -0.07 ± 0.02 | -0.02 ± 0.04 | -0.08 ± 0.05 | -0.02 ± 0.04 | +0.03 ± 0.04 | -0.14 ± 0.10 |
+| GRU (recurrent) | 2883 | +0.08 ± 0.03 | -0.06 ± 0.04 | +0.02 ± 0.01 | -0.08 ± 0.02 | -0.01 ± 0.03 | +0.03 ± 0.01 | -0.05 ± 0.02 |
+| Pyramidal (additive ablation) | 1331 | +0.09 ± 0.04 | -0.01 ± 0.02 | -0.01 ± 0.05 | -0.00 ± 0.03 | -0.03 ± 0.02 | +0.03 ± 0.03 | +0.06 ± 0.04 |
+| Point-neuron MLP + Hebbian | 2452 | +0.04 ± 0.03 | +0.00 ± 0.02 | +0.04 ± 0.01 | -0.04 ± 0.05 | -0.03 ± 0.05 | +0.01 ± 0.02 | -0.05 ± 0.08 |
+| Point-neuron MLP (size-matched) | 1395 | +0.05 ± 0.03 | -0.01 ± 0.05 | +0.02 ± 0.03 | -0.01 ± 0.06 | -0.02 ± 0.03 | +0.00 ± 0.06 | +0.09 ± 0.02 |
+
+## Recovery after a value change: 1 − toxic share (75+ ticks) / (first 50 ticks)
+
+| Architecture | Params | In-distribution | Novel food types | Ice age | Toxic & sparse | Frequent reversals | Rugged terrain | Extreme combined |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pyramidal + Hebbian | 1492 | +0.05 ± 0.03 | -0.01 ± 0.04 | -0.06 ± 0.03 | -0.13 ± 0.06 | -0.04 ± 0.06 | +0.04 ± 0.04 | +0.02 ± 0.04 |
+| Point-neuron MLP | 2283 | -0.00 ± 0.02 | -0.00 ± 0.02 | -0.05 ± 0.02 | -0.06 ± 0.03 | +0.02 ± 0.02 | +0.02 ± 0.04 | +0.03 ± 0.03 |
+| Pyramidal (BAC gating) | 1331 | +0.02 ± 0.03 | -0.03 ± 0.03 | -0.02 ± 0.02 | -0.03 ± 0.04 | +0.01 ± 0.04 | +0.06 ± 0.02 | -0.02 ± 0.05 |
+| GRU (recurrent) | 2883 | +0.06 ± 0.02 | -0.02 ± 0.01 | +0.00 ± 0.02 | -0.04 ± 0.04 | -0.02 ± 0.03 | -0.00 ± 0.02 | -0.05 ± 0.03 |
+| Pyramidal (additive ablation) | 1331 | -0.01 ± 0.03 | -0.04 ± 0.04 | +0.02 ± 0.06 | -0.09 ± 0.02 | -0.00 ± 0.04 | +0.04 ± 0.04 | +0.04 ± 0.03 |
+| Point-neuron MLP + Hebbian | 2452 | +0.00 ± 0.05 | -0.02 ± 0.04 | +0.08 ± 0.02 | -0.09 ± 0.03 | -0.03 ± 0.03 | +0.01 ± 0.02 | -0.07 ± 0.03 |
+| Point-neuron MLP (size-matched) | 1395 | +0.03 ± 0.03 | +0.03 ± 0.04 | -0.02 ± 0.05 | -0.03 ± 0.02 | +0.00 ± 0.03 | -0.02 ± 0.03 | +0.01 ± 0.03 |
 
 ## Parameter efficiency (mean OOD fitness per 1k params)
 
 | Architecture | Params | Mean OOD fitness | Fitness / kparam |
 |---|---:|---:|---:|
-| Pyramidal + Hebbian | 1492 | 0.802 | 0.538 |
-| Point-neuron MLP | 2283 | 0.792 | 0.347 |
-| Pyramidal (BAC gating) | 1331 | 0.782 | 0.587 |
-| GRU (recurrent) | 2883 | 0.784 | 0.272 |
-| Pyramidal (additive ablation) | 1331 | 0.815 | 0.613 |
-| Point-neuron MLP + Hebbian | 2452 | 0.785 | 0.320 |
+| Pyramidal + Hebbian | 1492 | 0.865 | 0.579 |
+| Point-neuron MLP | 2283 | 0.899 | 0.394 |
+| Pyramidal (BAC gating) | 1331 | 0.848 | 0.637 |
+| GRU (recurrent) | 2883 | 0.893 | 0.310 |
+| Pyramidal (additive ablation) | 1331 | 0.880 | 0.661 |
+| Point-neuron MLP + Hebbian | 2452 | 0.879 | 0.358 |
+| Point-neuron MLP (size-matched) | 1395 | 0.892 | 0.639 |
 
 ## 2×2: neuron model × plasticity
 
-Reversed start = born against the prior mapping, no reversal: the clean probe of within-lifetime learning. Mistake reduction = 1 − (toxic share after 75 ticks) / (toxic share in the first 50 ticks).
+Food values are re-drawn every life, so a brain that does not learn eats toxic food ~50% of the time at every meal. A falling toxic share across meals is learning from experience within the life.
 
-| Neuron | Plasticity | Params | Reversed start: toxic share 0–50 → 75+ | Mistake reduction | Frequent reversals: mistake reduction | In-dist. fitness | Mean OOD fitness |
+| Neuron | Plasticity | Params | Toxic share: meals 1–3 → 7+ | Learning gain | Novel foods: learning gain | In-dist. fitness | Mean OOD fitness |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Point | fixed | 2283 | 0.80 → 0.79 | +0.02 ± 0.03 | +0.14 ± 0.06 | 1.030 ± 0.020 | 0.792 |
-| Point | Hebbian | 2452 | 0.80 → 0.81 | -0.02 ± 0.04 | +0.14 ± 0.03 | 0.970 ± 0.005 | 0.785 |
-| Pyramidal | fixed | 1331 | 0.67 → 0.73 | -0.09 ± 0.01 | -0.03 ± 0.10 | 0.942 ± 0.022 | 0.782 |
-| Pyramidal | Hebbian | 1492 | 0.58 → 0.64 | -0.12 ± 0.09 | +0.07 ± 0.11 | 0.975 ± 0.008 | 0.802 |
+| Point | fixed | 2283 | 0.56 → 0.50 | +0.10 ± 0.02 | -0.04 ± 0.03 | 0.927 ± 0.007 | 0.899 |
+| Point | Hebbian | 2452 | 0.51 → 0.49 | +0.04 ± 0.03 | +0.00 ± 0.02 | 0.912 ± 0.011 | 0.879 |
+| Pyramidal | fixed | 1331 | 0.56 → 0.50 | +0.13 ± 0.03 | -0.07 ± 0.02 | 0.863 ± 0.006 | 0.848 |
+| Pyramidal | Hebbian | 1492 | 0.53 → 0.50 | +0.05 ± 0.02 | -0.07 ± 0.03 | 0.891 ± 0.011 | 0.865 |
+
+## Plasticity lesion (alpha = 0 at test, all other weights unchanged)
+
+If the evolved brain relies on its Hebbian synapses, removing them should cost fitness and learning gain. Δ = lesioned − intact, paired by seed.
+
+| Architecture | Scenario | Fitness intact → lesioned | Δ fitness | Learning gain intact → lesioned |
+|---|---|---:|---:|---:|
+| Pyramidal + Hebbian | In-distribution | 0.891 → 0.867 | -0.023 ± 0.017 | +0.05 → +0.06 |
+| Pyramidal + Hebbian | Novel food types | 0.944 → 0.910 | -0.034 ± 0.025 | -0.07 → -0.00 |
+| Pyramidal + Hebbian | Frequent reversals | 0.994 → 0.955 | -0.040 ± 0.017 | -0.01 → +0.02 |
+| Point-neuron MLP + Hebbian | In-distribution | 0.912 → 0.893 | -0.019 ± 0.014 | +0.04 → +0.02 |
+| Point-neuron MLP + Hebbian | Novel food types | 0.954 → 0.937 | -0.017 ± 0.019 | +0.00 → -0.08 |
+| Point-neuron MLP + Hebbian | Frequent reversals | 1.024 → 0.998 | -0.026 ± 0.014 | -0.03 → -0.06 |
+
+## Size-matched control
+
+| Architecture | Params | In-dist. fitness | Mean OOD fitness | Learning gain |
+|---|---:|---:|---:|---:|
+| Point-neuron MLP (size-matched) | 1395 | 0.938 ± 0.014 | 0.892 | +0.05 ± 0.03 |
+| Pyramidal (BAC gating) | 1331 | 0.863 ± 0.006 | 0.848 | +0.13 ± 0.03 |
+| Pyramidal (additive ablation) | 1331 | 0.927 ± 0.020 | 0.880 | +0.09 ± 0.04 |
+| Pyramidal + Hebbian | 1492 | 0.891 ± 0.011 | 0.865 | +0.05 ± 0.02 |
+| Point-neuron MLP | 2283 | 0.927 ± 0.007 | 0.899 | +0.10 ± 0.02 |

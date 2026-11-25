@@ -265,6 +265,20 @@ def hebb_mlp_elig(H, De, x, h1, Em):
 
 
 # ============================================================ one episode
+@njit(cache=True, inline="always")
+def meal_bin(k):
+    """Meal-order bin of the (k+1)-th meal: 1-3, 4-6, 7-10, 11-15, 16+."""
+    if k < 3:
+        return 0
+    if k < 6:
+        return 1
+    if k < 10:
+        return 2
+    if k < 15:
+        return 3
+    return 4
+
+
 @njit(fastmath=FM, cache=True)
 def run_episode(p, arch, dims, off, mask,
                 hgt, fric, sdf, tbase, wp, food_init, food_type, type_vis, type_val,
@@ -308,6 +322,7 @@ def run_episode(p, arch, dims, off, mask,
     food_d = np.zeros(N_RAYS, np.float32)
     food_k = np.zeros(N_RAYS, np.int64)
     taste = np.zeros(N_TASTE, np.float32)
+    meals = 0
 
     for s in range(NSTAT):
         stats[s] = 0.0
@@ -482,6 +497,8 @@ def run_episode(p, arch, dims, off, mask,
             rx = fxs[f] - ax; ry = fys[f] - ay
             if eat and rx * rx + ry * ry < EAT_R * EAT_R:
                 val = type_val[regime, food_type[f]]
+                obin = meal_bin(meals)
+                meals += 1
                 for j in range(N_TASTE):
                     taste[j] = type_vis[food_type[f], j]
                 if val > 0.0:
@@ -491,6 +508,7 @@ def run_episode(p, arch, dims, off, mask,
                     stats[S_NUT] += 1.0
                     stats[S_NBIN + tbin] += 1.0
                     stats[S_NSINCE + sbin] += 1.0
+                    stats[S_NORD + obin] += 1.0
                 else:
                     dmg = TOX_DMG * (-val) * tox_m
                     hp -= dmg
@@ -499,6 +517,7 @@ def run_episode(p, arch, dims, off, mask,
                     stats[S_TOX] += 1.0
                     stats[S_TBIN + tbin] += 1.0
                     stats[S_TSINCE + sbin] += 1.0
+                    stats[S_TORD + obin] += 1.0
                 falive[f] = False
                 ftimer[f] = regrow
         # ---------------- regrowth

@@ -17,16 +17,15 @@ import numpy as np
 
 from .models import build_spec, init_params
 from .sim import fitness, simulate
-from .worlds import P_FLIP, P_PRIOR, make_worlds
+from .worlds import make_worlds
 
 VAL_SEED = 777
 
 
 def evolve(arch, gens=300, pop=64, n_worlds=6, T=500, seed=0, sigma0=0.15,
-           val_every=10, n_val=24, out="runs", curriculum=0.6, log=print):
-    """curriculum: fraction of generations over which the food mapping anneals from fixed
-    (always A, never reversed) to the target distribution (P_PRIOR, P_FLIP). Validation and
-    champion selection always use the target distribution."""
+           val_every=10, n_val=24, out="runs", log=print):
+    """No curriculum (v3): a fixed starting food mapping would imprint an inherited
+    preference that the target distribution never removes (it is fitness-neutral there)."""
     spec = build_spec(arch)
     rng = np.random.default_rng(seed)
     run_dir = os.path.join(out, f"{arch}_s{seed}")
@@ -43,13 +42,11 @@ def evolve(arch, gens=300, pop=64, n_worlds=6, T=500, seed=0, sigma0=0.15,
         tg = time.time()
         X = es.ask()
         P = np.asarray(X, np.float32)
-        c = min(1.0, g / max(1.0, curriculum * gens)) if curriculum > 0 else 1.0
-        worlds = make_worlds(seed * 100_003 + g, n_worlds, "train",
-                             p_prior=1.0 - c * (1.0 - P_PRIOR), p_flip=c * P_FLIP)
+        worlds = make_worlds(seed * 100_003 + g, n_worlds, "train")
         st = simulate(P, spec, worlds, T)
         fit = fitness(st, T).mean(1)
         es.tell(X, (-fit).tolist())
-        row = dict(gen=g, curriculum=round(c, 3), best=float(fit.max()), mean=float(fit.mean()),
+        row = dict(gen=g, best=float(fit.max()), mean=float(fit.mean()),
                    sigma=float(es.sigma), sec=time.time() - tg)
         if g % val_every == 0 or g == gens - 1:
             m = np.asarray(es.mean, np.float32)[None]
@@ -65,7 +62,7 @@ def evolve(arch, gens=300, pop=64, n_worlds=6, T=500, seed=0, sigma0=0.15,
         hist.append(row)
     with open(os.path.join(run_dir, "history.json"), "w") as f:
         json.dump(dict(arch=arch, seed=seed, n_params=spec.n_params, gens=gens, pop=pop,
-                       n_worlds=n_worlds, T=T, curriculum=curriculum, best_val=best_val,
+                       n_worlds=n_worlds, T=T, best_val=best_val,
                        wall_sec=time.time() - t_start, history=hist), f)
     return champ, best_val
 
@@ -79,9 +76,8 @@ def main():
     ap.add_argument("--T", type=int, default=500)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="runs")
-    ap.add_argument("--curriculum", type=float, default=0.6)
     a = ap.parse_args()
-    evolve(a.arch, a.gens, a.pop, a.worlds, a.T, a.seed, out=a.out, curriculum=a.curriculum,
+    evolve(a.arch, a.gens, a.pop, a.worlds, a.T, a.seed, out=a.out,
            log=lambda s: print(s, flush=True))
 
 

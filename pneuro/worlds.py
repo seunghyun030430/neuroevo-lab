@@ -2,41 +2,55 @@
 
 Every world differs in terrain (Perlin height, friction, obstacles -> SDF),
 climate (latitudinal + noisy + altitude-lapse temperature field, seasonal cycle)
-and resources (density, regrowth, which colours/shapes are nutritious or toxic,
-and whether/when that mapping reverses mid-life).
+and resources (density, regrowth, a fresh random assignment of nutritious/toxic
+values to the food types every life, and whether/when it is re-drawn mid-life).
 """
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
-from .constants import (CELL, G, HSCALE, K_TYPES, NF_MAX, NWP, W_FLIP0, W_FLIPP, W_ICEMAG,
+from .constants import (CELL, G, HSCALE, K_TYPES, N_FOOD_HI, N_FOOD_LO, NF_MAX, NWP, W_FLIP0, W_FLIPP, W_ICEMAG,
                         W_ICET, W_METAB, W_NFOOD, W_REGIME, W_REGROW, W_SAMP, W_SH, W_SPER,
                         W_SPH, W_SX, W_SY, W_TOFF, W_TOXM, WSIZE)
 
-# Food visuals: RGB + shape. Shape alone does not predict value; colour does
-# (until the mapping is reversed).
+# Food visuals: RGB + shape. Neither predicts value across lives (v3).
 PALETTE = np.array([
     [0.90, 0.20, 0.20, 0.0],   # red   circle
     [0.95, 0.65, 0.10, 1.0],   # amber square
     [0.20, 0.40, 0.95, 0.0],   # blue  circle
     [0.20, 0.85, 0.30, 1.0],   # green square
 ], np.float32)
-BASE_VALUES = np.array([1.0, 0.6, -1.0, -0.6], np.float32)   # regime A; regime B = negated
-# Target training distribution: start in regime A with prob P_PRIOR, reverse mid-life with
-# prob P_FLIP. At 0.5 / 0.5 no fixed food preference beats chance, so discrimination
-# must be learned within each life. evolve.py anneals towards these values from a
-# fixed mapping (1.0 / 0.0), which is the stepping stone evolution needs.
-P_PRIOR = 0.5
+# Unseen visuals for the novel-foods OOD test (colours never shown during evolution).
+PALETTE_NOVEL = np.array([
+    [0.65, 0.25, 0.85, 0.0],   # purple circle
+    [0.10, 0.80, 0.80, 1.0],   # cyan   square
+    [0.92, 0.92, 0.92, 0.0],   # white  circle
+    [0.55, 0.35, 0.12, 1.0],   # brown  square
+], np.float32)
+BASE_VALUES = np.array([1.0, 0.6, -1.0, -0.6], np.float32)
+# v3: every life draws a fresh random assignment of these values to the 4 food types
+# (each type is toxic with probability 1/2), so no inherited food preference beats chance:
+# the only way to eat well is to learn from experience within the life. With probability
+# P_FLIP the assignment is re-drawn once mid-life (a different toxic set).
 P_FLIP = 0.5
 
-SCENARIOS = ["train", "reversed_start", "ood_ice_age", "ood_toxic_sparse", "ood_frequent_flip",
-             "ood_novel_mapping", "ood_rugged", "ood_combined"]
+
+def _tables(rng, n=2):
+    """n random value assignments, consecutive ones with different toxic sets."""
+    tabs = [rng.permutation(BASE_VALUES)]
+    while len(tabs) < n:
+        t = rng.permutation(BASE_VALUES)
+        if not np.array_equal(t < 0, tabs[-1] < 0):
+            tabs.append(t)
+    return np.stack(tabs).astype(np.float32)
+
+SCENARIOS = ["train", "ood_novel_foods", "ood_ice_age", "ood_toxic_sparse", "ood_frequent_flip",
+             "ood_rugged", "ood_combined"]
 SCENARIO_LABELS = {
     "train": "In-distribution",
-    "reversed_start": "Reversed start",
+    "ood_novel_foods": "Novel food types",
     "ood_ice_age": "Ice age",
     "ood_toxic_sparse": "Toxic & sparse",
     "ood_frequent_flip": "Frequent reversals",
-    "ood_novel_mapping": "Novel value mapping",
     "ood_rugged": "Rugged terrain",
     "ood_combined": "Extreme combined",
 }
@@ -77,42 +91,32 @@ def _norm01(a):
 
 
 # ------------------------------------------------------------------ scenarios
-def sample_params(rng, scenario="train", p_prior=P_PRIOR, p_flip=P_FLIP):
+def sample_params(rng, scenario="train", p_flip=P_FLIP):
     p = dict(
         rough=rng.uniform(0.3, 1.0), obstacle=rng.uniform(0.0, 0.12), fric_max=rng.uniform(0.2, 0.6),
         temp_lat=rng.uniform(-0.6, 0.6), temp_noise=0.3, lapse=rng.uniform(0.3, 0.8),
         temp_off=rng.uniform(-0.3, 0.3), season_amp=rng.uniform(0.0, 0.5),
         season_per=rng.uniform(200, 600), season_phase=rng.uniform(0, 2 * np.pi),
-        n_food=int(rng.integers(70, 121)), regrow=rng.uniform(60, 160),
+        n_food=int(rng.integers(N_FOOD_LO, N_FOOD_HI + 1)), regrow=rng.uniform(40, 120),
         type_probs=np.full(K_TYPES, 0.25),
-        regime=0 if rng.random() < p_prior else 1,
         flip0=int(rng.integers(150, 351)) if rng.random() < p_flip else -1, flipp=10 ** 6,
-        ice_t=-1.0, ice_mag=0.0, metab=1.0, toxm=1.0, tables=None,
+        ice_t=-1.0, ice_mag=0.0, metab=1.0, toxm=1.0, tables=_tables(rng), vis=PALETTE,
     )
     if scenario == "train":
         pass
-    elif scenario == "reversed_start":
-        # in-life learning probe: always start against the prior (regime B), never flip.
-        # A memoryless policy can only follow the prior here (toxic ratio stays high);
-        # a falling toxic ratio over the lifetime is learning from experience.
-        p.update(regime=1, flip0=-1)
+    elif scenario == "ood_novel_foods":
+        # never-seen colours: a learned colour->value lookup cannot transfer, an in-life
+        # learning mechanism can.
+        p.update(vis=PALETTE_NOVEL)
     elif scenario == "ood_ice_age":
         p.update(ice_t=120.0, ice_mag=-0.8, season_amp=0.15)
     elif scenario == "ood_toxic_sparse":
         good = int(rng.integers(K_TYPES))
         tab = np.full(K_TYPES, -0.8, np.float32); tab[good] = 1.0
-        p.update(n_food=int(rng.integers(20, 31)), regrow=rng.uniform(300, 400),
+        p.update(n_food=int(rng.integers(30, 46)), regrow=rng.uniform(250, 350),
                  tables=np.stack([tab, tab]), flip0=-1, toxm=1.25)
     elif scenario == "ood_frequent_flip":
         p.update(flip0=100, flipp=100)
-    elif scenario == "ood_novel_mapping":
-        seen = {tuple(BASE_VALUES), tuple(-BASE_VALUES)}
-        tabs = []
-        while len(tabs) < 2:
-            t = rng.permutation(BASE_VALUES)
-            if tuple(t) not in seen:
-                seen.add(tuple(t)); tabs.append(t)
-        p.update(tables=np.stack(tabs), flip0=int(rng.integers(150, 351)))
     elif scenario == "ood_rugged":
         p.update(rough=rng.uniform(1.6, 2.0), obstacle=rng.uniform(0.2, 0.25),
                  fric_max=rng.uniform(0.7, 0.85))
@@ -120,7 +124,7 @@ def sample_params(rng, scenario="train", p_prior=P_PRIOR, p_flip=P_FLIP):
         good = int(rng.integers(K_TYPES))
         tab = np.full(K_TYPES, -0.8, np.float32); tab[good] = 1.0
         p.update(ice_t=150.0, ice_mag=-0.7, season_amp=0.1,
-                 n_food=int(rng.integers(25, 36)), regrow=rng.uniform(250, 350),
+                 n_food=int(rng.integers(35, 51)), regrow=rng.uniform(200, 300),
                  tables=np.stack([tab, tab]), flip0=-1,
                  rough=rng.uniform(1.4, 1.8), obstacle=rng.uniform(0.15, 0.2),
                  fric_max=rng.uniform(0.6, 0.8))
@@ -152,11 +156,7 @@ def make_world(rng, scenario="train", **kw):
     food_init[:nf] = (pick[:, ::-1] + rng.uniform(-0.4, 0.4, (nf, 2))) * CELL
     food_type = np.zeros(NF_MAX, np.int32)
     food_type[:nf] = rng.choice(K_TYPES, nf, p=p["type_probs"])
-    if p["tables"] is None:
-        a = BASE_VALUES.copy()
-        tabs = np.stack([a, -a]) if p["regime"] == 0 else np.stack([-a, a])
-    else:
-        tabs = p["tables"]
+    tabs = p["tables"]
     # start position
     safe = np.argwhere(sdf > 2.5)
     sy, sx = safe[rng.integers(len(safe))]
@@ -171,7 +171,7 @@ def make_world(rng, scenario="train", **kw):
     f32 = lambda a: np.ascontiguousarray(a, np.float32)
     return dict(hgt=f32(hgt), fric=f32(fric), sdf=f32(sdf), tbase=f32(tbase), occ=occ,
                 wp=wp, food_init=food_init, food_type=food_type,
-                type_vis=PALETTE.copy(), type_val=f32(tabs),
+                type_vis=f32(p["vis"]), type_val=f32(tabs),
                 seed=int(rng.integers(1, 2 ** 31 - 1)))
 
 

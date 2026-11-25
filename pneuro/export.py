@@ -20,9 +20,9 @@ from .models import LABELS, build_spec
 from .sim import trace_episode
 from .worlds import SCENARIO_LABELS, make_worlds
 
-SHOWCASE = ["train", "reversed_start", "ood_ice_age", "ood_frequent_flip", "ood_toxic_sparse",
+SHOWCASE = ["train", "ood_novel_foods", "ood_ice_age", "ood_frequent_flip", "ood_toxic_sparse",
             "ood_rugged"]
-ORDER = ["pyr_hebb", "mlp", "pyr", "gru", "pyr_add", "mlp_hebb"]
+ORDER = ["pyr_hebb", "mlp", "pyr", "gru", "pyr_add", "mlp_hebb", "mlp_small"]
 TEMPLATE = os.path.join(os.path.dirname(__file__), "viewer_template.html")
 
 
@@ -129,7 +129,7 @@ def export(runs="runs", results="results", out="viewer/index.html", T=500, seed=
             tr = trace_episode(champs[a][1], spec, W, e, T)
             ag = tr["agent"]
             n = len(ag)
-            nneu = (2 * spec.dims[2]) if a in ("mlp", "gru") else (3 * spec.dims[2]) if a == "mlp_hebb" else (
+            nneu = (2 * spec.dims[2]) if a in ("mlp", "mlp_small", "gru") else (3 * spec.dims[2]) if a == "mlp_hebb" else (
                 spec.dims[3] * spec.dims[4] * 2 + spec.dims[3] * 4)
             st = tr["stats"]
             data["episodes"][f"{scen}|{a}"] = dict(
@@ -143,7 +143,7 @@ def export(runs="runs", results="results", out="viewer/index.html", T=500, seed=
     if os.path.exists(ev_path):
         ev = json.load(open(ev_path))
         keep = ["arch", "seed", "scenario", "fitness", "survival_full", "survival_mid",
-                "toxic_ratio", "mistake_reduction", "adapt_curve", "survival_curve",
+                "toxic_ratio", "mistake_reduction", "adapt_curve", "meal_curve", "learning_gain", "survival_curve",
                 "energy_gained", "dmg_tox", "dmg_temp", "dmg_starve", "n_params"]
         data["results"] = dict(T=ev["T"], n_worlds=ev["n_worlds"], scenarios=ev["scenarios"],
                                scenario_labels=SCENARIO_LABELS,
