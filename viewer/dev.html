@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>15-Param Minimal 2D Developmental Recipe</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; min-height: 100vh; padding: 18px; gap: 14px;
+  }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header p { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .layout { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .stage {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 14px;
+  }
+  canvas#cv { width: 100%; max-width: 580px; aspect-ratio: 1 / 1; display: block; border-radius: 6px; cursor: crosshair; }
+  .step-bar {
+    width: 100%; max-width: 580px; display: flex; align-items: center; gap: 10px;
+    margin-top: 10px; font-size: 12px; color: var(--muted);
+  }
+  .step-bar input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .sidebar {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; display: flex; flex-direction: column; gap: 14px; font-size: 13px;
+  }
+  .section h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); margin-bottom: 8px;
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button {
+    background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  button:hover { background: #30363d; border-color: #8b949e; }
+  button.primary { background: #1f6feb; border-color: #388bfd; }
+  button.primary:hover { background: #388bfd; }
+  .ctrl { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; font-size: 12px; }
+  .ctrl input[type="range"] { width: 140px; accent-color: var(--accent); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat-box { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .stat-box .k { font-size: 11px; color: var(--muted); }
+  .stat-box .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
+  .inspect {
+    background: #0d1117; border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px; font-size: 12px; line-height: 1.55; min-height: 76px; color: var(--muted);
+  }
+  .inspect strong { color: var(--text); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #79c0ff; }
+  .dna-wrap { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .dna-wrap canvas { border: 1px solid var(--border); border-radius: 4px; background: #0b0f14; cursor: crosshair; }
+  .hint { font-size: 11px; color: var(--muted); line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>최소 2D 격자 발달 레시피 (DNA = 숫자 15개)</h1>
+  <p>고정 세포 유형 · 이름표 없음. 각 세포는 <code>(u, v)</code> 두 숫자만 갖고, <code>W(3×4) + b(3)</code>로 자란 뒤 인접 세포끼리 <code>w = uᵢ·vⱼ</code>로 연결</p>
+</header>
+
+<div class="layout">
+  <div class="stage">
+    <canvas id="cv" width="580" height="580"></canvas>
+    <div class="step-bar">
+      <button id="btnPlay" style="padding:4px 10px;">▶ 재생</button>
+      <input id="stepSlider" type="range" min="0" max="11" value="11" />
+      <span id="stepLabel" style="min-width:104px; text-align:right;">Step 11 (연결)</span>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="section">
+      <h2>DNA 조작</h2>
+      <div class="btn-row">
+        <button id="btnRandom" class="primary">🎲 새 랜덤 DNA</button>
+        <button id="btnMutate">🧬 돌연변이</button>
+      </div>
+      <div class="ctrl" style="margin-top:10px;">
+        <label>돌연변이 폭 (σ): <span id="lblSigma">0.20</span></label>
+        <input id="slSigma" type="range" min="0.03" max="0.80" step="0.01" value="0.20" />
+      </div>
+      <div class="ctrl">
+        <label>최대 세포 수: <span id="lblMax">40</span></label>
+        <input id="slMax" type="range" min="10" max="80" step="2" value="40" />
+      </div>
+      <div class="ctrl">
+        <label>좌우 대칭 (|gx|)</label>
+        <input id="chkSym" type="checkbox" checked />
+      </div>
+      <div class="ctrl">
+        <label>인접 연결 표시 (w = uᵢ·vⱼ)</label>
+        <input id="chkWire" type="checkbox" checked />
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>DNA 값 전체 (15개 — 노란 테두리: 직전 변이)</h2>
+      <div class="dna-wrap">
+        <canvas id="cvW" width="215" height="106"></canvas>
+        <canvas id="cvB" width="84" height="106"></canvas>
+      </div>
+      <div class="hint" id="dnaHover" style="margin-top:6px;">
+        칸에 마우스를 올리면 정확한 값과 변화량(Δ)이 보입니다.
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>발달 결과</h2>
+      <div class="stats">
+        <div class="stat-box"><div class="k">DNA 파라미터</div><div class="v">15</div></div>
+        <div class="stat-box"><div class="k">생성 세포</div><div class="v" id="stCells">0</div></div>
+        <div class="stat-box"><div class="k">인접 연결</div><div class="v" id="stEdges">0</div></div>
+        <div class="stat-box"><div class="k">변이 횟수</div><div class="v" id="stGen">0</div></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>세포 인스펙터 (색 = u, 테두리 = v)</h2>
+      <div class="inspect" id="inspect">
+        세포에 마우스를 올리면 <code>(u, v)</code> 값과 인접 연결 가중치 <code>w = uᵢ·vⱼ</code>가 표시됩니다.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const GRID_N = 15, DEV_STEPS = 10;
+const ROW_LABELS = ["grow", "u", "v"];
+const COL_LABELS = ["|gx|", "gy", "nu", "nv"];
+
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s += 0x6D2B79F5;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function randn(rng) {
+  let u = 0, v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+}
+
+function createRandomDNA(seed) {
+  const rng = makeRng(seed);
+  const W = new Float32Array(12);
+  for (let i = 0; i < 12; i++) W[i] = randn(rng) * 1.1;
+  const b = new Float32Array(3);
+  for (let i = 0; i < 3; i++) b[i] = randn(rng) * 0.4;
+  return { W, b, gen: 0 };
+}
+
+function mutateDNA(dna, sigma, seed) {
+  const rng = makeRng(seed);
+  const mut = (arr) => {
+    const out = new Float32Array(arr.length);
+    for (let i = 0; i < arr.length; i++) {
+      out[i] = arr[i] + (rng() < 0.35 ? randn(rng) * sigma : 0);
+    }
+    return out;
+  };
+  return { W: mut(dna.W), b: mut(dna.b), gen: dna.gen + 1 };
+}
+
+function develop(dna, bilateral, maxCells) {
+  const c = (GRID_N - 1) / 2;
+  let alive = new Uint8Array(GRID_N * GRID_N);
+  let state = new Float32Array(GRID_N * GRID_N * 2); // (u, v)
+  const mid = Math.floor(GRID_N / 2);
+  alive[mid * GRID_N + mid] = 1;
+
+  const history = [{ alive: new Uint8Array(alive), state: new Float32Array(state) }];
+  const nbrs = [[-1,0],[1,0],[0,-1],[0,1]];
+
+  for (let step = 0; step < DEV_STEPS; step++) {
+    const newAlive = new Uint8Array(alive);
+    const newState = new Float32Array(state);
+    let aliveCount = 0;
+    for (let i = 0; i < alive.length; i++) if (alive[i]) aliveCount++;
+
+    const cands = [];
+    for (let y = 0; y < GRID_N; y++) {
+      for (let x = 0; x < GRID_N; x++) {
+        const idx = y * GRID_N + x;
+        let nAlive = 0, nu = 0, nv = 0;
+        for (const [dy, dx] of nbrs) {
+          const ny = y + dy, nx = x + dx;
+          if (ny >= 0 && ny < GRID_N && nx >= 0 && nx < GRID_N) {
+            const nidx = ny * GRID_N + nx;
+            if (alive[nidx]) {
+              nAlive++;
+              nu += state[nidx * 2];
+              nv += state[nidx * 2 + 1];
+            }
+          }
+        }
+        if (!alive[idx] && nAlive === 0) continue;
+        if (nAlive > 0) { nu /= nAlive; nv /= nAlive; }
+        const gxRaw = (x - c) / c, gy = (y - c) / c;
+        const gx = bilateral ? Math.abs(gxRaw) : gxRaw;
+
+        const W = dna.W, b = dna.b;
+        const grow = b[0] + W[0]*gx + W[1]*gy + W[2]*nu + W[3]*nv;
+        const u = Math.tanh(b[1] + W[4]*gx + W[5]*gy + W[6]*nu + W[7]*nv);
+        const v = Math.tanh(b[2] + W[8]*gx + W[9]*gy + W[10]*nu + W[11]*nv);
+        cands.push({ grow, x, y, idx, u, v, wasAlive: !!alive[idx] });
+      }
+    }
+
+    cands.sort((a, b) => (b.grow - a.grow) || (Math.abs(a.x - mid) - Math.abs(b.x - mid)) || (a.y - b.y) || (a.x - b.x));
+    for (const cd of cands) {
+      if (cd.wasAlive) {
+        newState[cd.idx * 2] = cd.u;
+        newState[cd.idx * 2 + 1] = cd.v;
+      } else if (cd.grow > 0 && aliveCount < maxCells) {
+        newAlive[cd.idx] = 1;
+        newState[cd.idx * 2] = cd.u;
+        newState[cd.idx * 2 + 1] = cd.v;
+        aliveCount++;
+      }
+    }
+    alive = newAlive;
+    state = newState;
+    history.push({ alive: new Uint8Array(alive), state: new Float32Array(state) });
+  }
+
+  const idMap = new Int32Array(GRID_N * GRID_N).fill(-1);
+  const cells = [];
+  for (let y = 0; y < GRID_N; y++) {
+    for (let x = 0; x < GRID_N; x++) {
+      const idx = y * GRID_N + x;
+      if (alive[idx]) {
+        idMap[idx] = cells.length;
+        cells.push({ id: cells.length, x, y, u: state[idx * 2], v: state[idx * 2 + 1] });
+      }
+    }
+  }
+
+  const edges = [];
+  for (const ci of cells) {
+    for (const [dy, dx] of nbrs) {
+      const ny = ci.y + dy, nx = ci.x + dx;
+      if (ny >= 0 && ny < GRID_N && nx >= 0 && nx < GRID_N) {
+        const j = idMap[ny * GRID_N + nx];
+        if (j >= 0) {
+          const w = ci.u * cells[j].v;
+          if (Math.abs(w) > 0.05) edges.push({ src: ci.id, dst: j, weight: w });
+        }
+      }
+    }
+  }
+  return { history, cells, edges };
+}
+
+function signedColor(v) {
+  const t = Math.max(-1, Math.min(1, v));
+  if (t >= 0) return `rgb(${Math.round(40 + 40 * (1-t))}, ${Math.round(115 + 125 * t)}, ${Math.round(95 + 50 * t)})`;
+  const u = -t;
+  return `rgb(${Math.round(115 + 135 * u)}, ${Math.round(80 - 20 * u)}, ${Math.round(95 + 25 * u)})`;
+}
+
+function heatColor(v) {
+  const t = Math.max(-1, Math.min(1, v / 1.8));
+  if (t >= 0) return `rgb(${Math.round(25 + t * 225)},${Math.round(30 + t * 65)},${Math.round(40 + t * 40)})`;
+  const u = -t;
+  return `rgb(${Math.round(25 + u * 25)},${Math.round(30 + u * 110)},${Math.round(40 + u * 210)})`;
+}
+
+let seedCounter = Math.floor(Math.random() * 100000);
+let dna = createRandomDNA(seedCounter);
+let prevDna = null;
+let result = null;
+let curStep = DEV_STEPS + 1;
+let hoverCell = null;
+let playTimer = null;
+
+function drawMatrix(canvasId, arr, prevArr, rows, cols, rLabels, cLabels) {
+  const c = document.getElementById(canvasId);
+  const g = c.getContext("2d");
+  const left = 36, top = 20, pad = 4;
+  const cw = (c.width - left - pad) / cols;
+  const ch = (c.height - top - pad) / rows;
+  g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = "#0b0f14";
+  g.fillRect(0, 0, c.width, c.height);
+  g.font = "10px ui-monospace, Menlo, monospace";
+  g.fillStyle = "#8b949e";
+  g.textAlign = "center";
+  for (let x = 0; x < cols; x++) g.fillText(cLabels[x], left + (x + 0.5) * cw, 13);
+  g.textAlign = "right";
+  for (let y = 0; y < rows; y++) g.fillText(rLabels[y], left - 5, top + (y + 0.5) * ch + 3);
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const idx = y * cols + x;
+      const v = arr[idx];
+      const rx = left + x * cw + 1, ry = top + y * ch + 1;
+      const rw = cw - 2, rh = ch - 2;
+      g.fillStyle = heatColor(v);
+      g.fillRect(rx, ry, rw, rh);
+      if (prevArr && Math.abs(v - prevArr[idx]) > 1e-5) {
+        g.strokeStyle = "#facc15";
+        g.lineWidth = 1.8;
+        g.strokeRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1);
+      }
+      g.fillStyle = Math.abs(v) > 0.7 ? "#ffffff" : "#cbd5e1";
+      g.textAlign = "center";
+      g.font = "9px ui-monospace, Menlo, monospace";
+      g.fillText(v.toFixed(1), rx + rw / 2, ry + rh / 2 + 3);
+    }
+  }
+}
+
+function drawDNA() {
+  drawMatrix("cvW", dna.W, prevDna ? prevDna.W : null, 3, 4, ROW_LABELS, COL_LABELS);
+  drawMatrix("cvB", dna.b, prevDna ? prevDna.b : null, 3, 1, ROW_LABELS, ["b"]);
+}
+
+function bindHover(canvasId, getArr, getPrev, rows, cols, rLabels, cLabels, name) {
+  const c = document.getElementById(canvasId);
+  const left = 36, top = 20, pad = 4;
+  const cw = (c.width - left - pad) / cols;
+  const ch = (c.height - top - pad) / rows;
+  c.onmousemove = (ev) => {
+    const rect = c.getBoundingClientRect();
+    const x = Math.floor(((ev.clientX - rect.left) * (c.width / rect.width) - left) / cw);
+    const y = Math.floor(((ev.clientY - rect.top) * (c.height / rect.height) - top) / ch);
+    if (x >= 0 && x < cols && y >= 0 && y < rows) {
+      const idx = y * cols + x;
+      const v = getArr()[idx];
+      const p = getPrev();
+      const d = p ? v - p[idx] : 0;
+      const dStr = Math.abs(d) > 1e-5 ? ` (Δ ${d >= 0 ? "+" : ""}${d.toFixed(3)})` : "";
+      document.getElementById("dnaHover").innerHTML =
+        `<code>${name}[${rLabels[y]}, ${cLabels[x]}]</code> = <strong>${v.toFixed(3)}</strong>${dStr}`;
+    }
+  };
+}
+bindHover("cvW", () => dna.W, () => prevDna ? prevDna.W : null, 3, 4, ROW_LABELS, COL_LABELS, "W");
+bindHover("cvB", () => dna.b, () => prevDna ? prevDna.b : null, 3, 1, ROW_LABELS, ["b"], "b");
+
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const slider = document.getElementById("stepSlider");
+const stepLabel = document.getElementById("stepLabel");
+
+function draw() {
+  const W = cv.width, H = cv.height, pad = 20;
+  const cellSz = (W - pad * 2) / GRID_N;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#0b0f14";
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = "#1c222b";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= GRID_N; i++) {
+    const p = pad + i * cellSz;
+    ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, H - pad); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(W - pad, p); ctx.stroke();
+  }
+  const midX = pad + (GRID_N / 2) * cellSz;
+  ctx.strokeStyle = "rgba(88,166,255,0.18)";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(midX, pad); ctx.lineTo(midX, H - pad); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const hIdx = Math.min(curStep, DEV_STEPS);
+  const frame = result.history[hIdx];
+  const showWires = (curStep > DEV_STEPS) && document.getElementById("chkWire").checked;
+
+  // Draw adjacent connections underneath cells
+  if (showWires) {
+    for (const e of result.edges) {
+      const a = result.cells[e.src], b = result.cells[e.dst];
+      const highlight = hoverCell && (a.id === hoverCell.id || b.id === hoverCell.id);
+      if (hoverCell && !highlight) continue;
+      const x1 = pad + (a.x + 0.5) * cellSz, y1 = pad + (a.y + 0.5) * cellSz;
+      const x2 = pad + (b.x + 0.5) * cellSz, y2 = pad + (b.y + 0.5) * cellSz;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      ctx.strokeStyle = e.weight >= 0 ? "rgba(74,222,128,0.7)" : "rgba(251,113,133,0.7)";
+      ctx.lineWidth = highlight ? 4.0 : 1.0 + Math.abs(e.weight) * 3.0;
+      ctx.stroke();
+    }
+  }
+
+  for (let y = 0; y < GRID_N; y++) {
+    for (let x = 0; x < GRID_N; x++) {
+      const idx = y * GRID_N + x;
+      if (!frame.alive[idx]) continue;
+      const u = frame.state[idx * 2], v = frame.state[idx * 2 + 1];
+      const cx = pad + (x + 0.5) * cellSz, cy = pad + (y + 0.5) * cellSz;
+      const r = cellSz * 0.34;
+      const isHover = hoverCell && hoverCell.x === x && hoverCell.y === y;
+      ctx.beginPath();
+      ctx.arc(cx, cy, isHover ? r * 1.18 : r, 0, Math.PI * 2);
+      ctx.fillStyle = signedColor(u);
+      ctx.fill();
+      ctx.strokeStyle = isHover ? "#ffffff" : (v >= 0 ? "#38bdf8" : "#facc15");
+      ctx.lineWidth = isHover ? 2.5 : 0.8 + Math.abs(v) * 2.4;
+      ctx.stroke();
+    }
+  }
+
+  stepLabel.textContent = curStep === 0 ? "Step 0 (수정란)"
+    : curStep <= DEV_STEPS ? `Step ${curStep} (성장·분화)`
+    : `Step ${DEV_STEPS + 1} (인접 연결)`;
+}
+
+function rebuild(resetPlay = false) {
+  const sym = document.getElementById("chkSym").checked;
+  const maxC = parseInt(document.getElementById("slMax").value, 10);
+  result = develop(dna, sym, maxC);
+  document.getElementById("stCells").textContent = result.cells.length;
+  document.getElementById("stEdges").textContent = result.edges.length;
+  document.getElementById("stGen").textContent = dna.gen;
+  drawDNA();
+  if (resetPlay) { curStep = 0; slider.value = 0; startPlay(); }
+  else draw();
+}
+
+function startPlay() {
+  if (playTimer) clearInterval(playTimer);
+  document.getElementById("btnPlay").textContent = "⏸ 정지";
+  playTimer = setInterval(() => {
+    if (curStep >= DEV_STEPS + 1) {
+      clearInterval(playTimer); playTimer = null;
+      document.getElementById("btnPlay").textContent = "▶ 재생";
+      return;
+    }
+    curStep++; slider.value = curStep; draw();
+  }, 190);
+}
+
+document.getElementById("btnPlay").onclick = () => {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; document.getElementById("btnPlay").textContent = "▶ 재생"; }
+  else { if (curStep >= DEV_STEPS + 1) { curStep = 0; slider.value = 0; draw(); } startPlay(); }
+};
+slider.oninput = () => {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; document.getElementById("btnPlay").textContent = "▶ 재생"; }
+  curStep = parseInt(slider.value, 10); draw();
+};
+document.getElementById("btnRandom").onclick = () => {
+  seedCounter = (seedCounter + 137) >>> 0;
+  prevDna = null; dna = createRandomDNA(seedCounter); hoverCell = null; rebuild(true);
+};
+document.getElementById("btnMutate").onclick = () => {
+  seedCounter = (seedCounter + 31) >>> 0;
+  const sig = parseFloat(document.getElementById("slSigma").value);
+  prevDna = dna; dna = mutateDNA(dna, sig, seedCounter); hoverCell = null; rebuild(false);
+};
+document.getElementById("slSigma").oninput = (e) => {
+  document.getElementById("lblSigma").textContent = parseFloat(e.target.value).toFixed(2);
+};
+document.getElementById("slMax").oninput = (e) => {
+  document.getElementById("lblMax").textContent = e.target.value; rebuild(false);
+};
+document.getElementById("chkSym").onchange = () => rebuild(false);
+document.getElementById("chkWire").onchange = () => draw();
+
+cv.onmousemove = (ev) => {
+  const rect = cv.getBoundingClientRect();
+  const px = (ev.clientX - rect.left) * (cv.width / rect.width);
+  const py = (ev.clientY - rect.top) * (cv.height / rect.height);
+  const pad = 20, cellSz = (cv.width - pad * 2) / GRID_N;
+  const gx = Math.floor((px - pad) / cellSz);
+  const gy = Math.floor((py - pad) / cellSz);
+  const found = result.cells.find(c => c.x === gx && c.y === gy) || null;
+  if (found !== hoverCell) {
+    hoverCell = found;
+    const box = document.getElementById("inspect");
+    if (found) {
+      const outs = result.edges.filter(e => e.src === found.id);
+      box.innerHTML =
+        `<strong>세포 #${found.id}</strong> @ (${found.x}, ${found.y})<br>` +
+        `상태: <code>u = ${found.u.toFixed(3)}</code>, <code>v = ${found.v.toFixed(3)}</code><br>` +
+        `인접 출력 연결: <strong>${outs.length}개</strong>`;
+    } else {
+      box.innerHTML = `세포에 마우스를 올리면 <code>(u, v)</code> 값과 인접 연결 가중치 <code>w = uᵢ·vⱼ</code>가 표시됩니다.`;
+    }
+    draw();
+  }
+};
+cv.onmouseleave = () => { hoverCell = null; draw(); };
+
+rebuild(true);
+</script>
+</body>
+</html>

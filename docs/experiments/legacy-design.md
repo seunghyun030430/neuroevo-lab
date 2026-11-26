@@ -1,11 +1,13 @@
-# 설계
+# 설계 (v1–v3 아카이브)
+
+> 단일 개체 에피소드 · 직접 가중치 유전 · CMA-ES 기반의 기존 실험 컨셉 문서다. 새 프로젝트 비전은 [docs/vision.md](../vision.md)를 참고한다.
 
 구체적인 물리 상수 · 채널 크기 · 파라미터 수 · 시나리오 수치는 코드가 기준이다.
 
-- 상수 · 감각 레이아웃: [pneuro/constants.py](../pneuro/constants.py)
-- 신경 코어 구조 · 크기: [pneuro/models.py](../pneuro/models.py)
-- 월드 생성 · OOD 시나리오: [pneuro/worlds.py](../pneuro/worlds.py)
-- 커널 · 배치 시뮬레이션: [pneuro/sim.py](../pneuro/sim.py)
+- 상수 · 감각 레이아웃: [pneuro/constants.py](../../pneuro/constants.py)
+- 신경 코어 구조 · 크기: [pneuro/models.py](../../pneuro/models.py)
+- 월드 생성 · OOD 시나리오: [pneuro/worlds.py](../../pneuro/worlds.py)
+- 커널 · 배치 시뮬레이션: [pneuro/sim.py](../../pneuro/sim.py)
 
 ## 모듈 구성
 
@@ -24,7 +26,7 @@
 
 - **지형**: 다옥타브 Perlin 고도(오르막은 감속 · 에너지 소모 · 기온 하강), 마찰장, 장애물 SDF 사전계산.
 - **기후**: 위도 기울기 + Perlin 노이즈 − 고도 감률 + 전역 오프셋 + 계절 사인파. 체온이 쾌적대를 벗어나면 HP 감소, 추위 시 대사 증가.
-- **자원**: 색(RGB) · 형태로 구분되는 4종 먹이. 매 생애마다 가치를 무작위 재배정하고(각 종 독성 확률 1/2), 생애 중간에 일정 확률로 다른 배정으로 전환한다. 커리큘럼은 쓰지 않는다([v2 기록](experiments/v2.md)).
+- **자원**: 색(RGB) · 형태로 구분되는 4종 먹이. 매 생애마다 가치를 무작위 재배정하고(각 종 독성 확률 1/2), 생애 중간에 일정 확률로 다른 배정으로 전환한다. 커리큘럼은 쓰지 않는다([v2 기록](v2.md)).
 - **감각**: 다중 레이 SDF 스피어 트레이싱 + 국소 환경 + 직전 틱 미각(외부 입력)과 체내 상태 · `ΔHP` · `ΔE`(내부 입력). 미각과 1틱 뒤 `ΔHP`의 짝으로 독성 연합 학습 경로를 제공한다.
 - **행동**: 추력, 회전, 능동 섭취(`eat > 0`일 때만 섭취).
 - **적합도**: `생존틱 / T + 0.5 × 실제 획득 에너지`. 인위적 보조 보상 없음.
@@ -43,7 +45,7 @@
 
 ## 평가 시나리오와 지표
 
-시나리오 정의는 [pneuro/worlds.py](../pneuro/worlds.py), 지표 계산은 [pneuro/evaluate.py](../pneuro/evaluate.py).
+시나리오 정의는 [pneuro/worlds.py](../../pneuro/worlds.py), 지표 계산은 [pneuro/evaluate.py](../../pneuro/evaluate.py).
 
 | ID | 초점 |
 | --- | --- |

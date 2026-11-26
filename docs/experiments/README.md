@@ -1,6 +1,9 @@
-# 실험 기록
+# 이전 실험 기록
 
-버전별 가설 · 변경점 · 결과 · 적대적 검토를 남긴다. 수치 원본은 각 버전의 `results/eval.json`과 `results/report.md`다.
+단일 개체 에피소드 · 직접 가중치 유전 · CMA-ES 컨셉으로 진행한 이전 실험 기록이다. 새 프로젝트 방향은 [docs/vision.md](../vision.md)에 정의하며, 기존 코드(`pneuro/`)와 이 기록은 참고용으로 보존한다.
+
+- 이전 실험 상세 설계: [legacy-design.md](legacy-design.md)
+- 수치 원본: 각 버전의 `results/eval.json`과 `results/report.md`
 
 ## 작성 규칙
 
