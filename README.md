@@ -46,6 +46,7 @@ uv run python -m http.server 8765 --directory viewer
 | 문서 | 내용 |
 | --- | --- |
 | [docs/vision.md](docs/vision.md) | 프로젝트 목적 · 핵심 가설(4대 축) · 최소 조건 탐색 · 빌드업 방향 |
+| [docs/adr/README.md](docs/adr/README.md) | 주제별 설계 결정 기록(ADR) 및 선행연구 근거 |
 | [docs/experiments/README.md](docs/experiments/README.md) | 이전 실험 컨셉 설계 · 기록 · 적대적 검토 |
 | [docs/commands.md](docs/commands.md) | 설치 · 실행 · 캐시 초기화 명령 |
 | [results/report.md](results/report.md) | 참고용 이전 자동 생성 평가 리포트 |
