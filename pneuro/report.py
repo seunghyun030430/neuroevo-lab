@@ -160,9 +160,20 @@ def report(runs="runs", results="results"):
 
     archs = [a for a in ORDER if a in table]
     L = ["# Results\n", f"Champions evaluated on {ev['n_worlds']} unseen worlds per scenario, "
-         f"T = {ev['T']} ticks. Mean ± s.e. across seeds.\n",
-         "![training](training_curves.png)\n", "![fitness](ood_fitness.png)\n",
-         "![survival](ood_survival.png)\n", "![learning](learning.png)\n"]
+         f"T = {ev['T']} ticks. Mean ± s.e. across seeds.\n"]
+    prov = ev.get("provenance")
+    if prov:
+        dirty = " (dirty)" if prov.get("git_dirty") else ""
+        pkgs = prov.get("packages", {})
+        L.append(
+            f"> Provenance: commit `{prov.get('git_commit', 'unknown')}`{dirty} · "
+            f"constants `{str(prov.get('constants_sha256', ''))[:12]}` · "
+            f"python `{prov.get('python', '')}` · "
+            f"numpy `{pkgs.get('numpy', '')}` · numba `{pkgs.get('numba', '')}` · "
+            f"{prov.get('timestamp_utc', '')}\n"
+        )
+    L.extend(["![training](training_curves.png)\n", "![fitness](ood_fitness.png)\n",
+              "![survival](ood_survival.png)\n", "![learning](learning.png)\n"])
     for metric, title in [("fitness", "Fitness"), ("survival_full", "Survival rate"),
                           ("survival_mid", "Survival at T/2 (initial)"),
                           ("toxic_ratio", "Toxic share of meals (lower is better)"),

@@ -11,12 +11,30 @@ Design notes
 * All parameter / state arrays are float32. Parameters are a flat vector whose
   layout (offsets) is computed in ``models.py``.
 """
+import glob
 import math
+import os
 
 import numpy as np
 from numba import njit, prange
 
+from . import constants as _constants
 from .constants import *  # noqa: F401,F403  (compile-time constants)
+
+
+def _purge_stale_numba_cache():
+    """Remove cached .nbi/.nbc files older than constants.py before @njit loads them."""
+    const_mtime = os.path.getmtime(_constants.__file__)
+    cache_dir = os.path.join(os.path.dirname(__file__), "__pycache__")
+    for path in glob.glob(os.path.join(cache_dir, "*.nb[ic]")):
+        if os.path.getmtime(path) < const_mtime:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+
+_purge_stale_numba_cache()
 
 FM = {"nsz", "arcp", "contract", "afn", "reassoc"}  # fastmath without nnan/ninf
 

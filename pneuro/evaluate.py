@@ -27,6 +27,7 @@ import numpy as np
 from .constants import (NORD, NSINCE, NW, S_NORD, S_TORD, S_ALIVE, S_DMG_STARVE, S_DMG_TEMP, S_DMG_TOX, S_DIST, S_GAIN,
                         S_NBIN, S_NSINCE, S_NUT, S_TBIN, S_TOX, S_TSINCE)
 from .models import build_spec
+from .provenance import collect_provenance
 from .sim import fitness, simulate
 from .worlds import SCENARIOS, make_worlds
 
@@ -106,7 +107,8 @@ def evaluate(runs="runs", out="results", n_worlds=64, T=500, log=print):
             log(f"{arch:9s} s{seed} {s:18s} fit {m['fitness']:.3f} surv {m['survival_full']:.2f} "
                 f"tox {m['toxic_ratio']:.2f} learn {m['learning_gain']:+.2f}")
     with open(os.path.join(out, "eval.json"), "w") as fh:
-        json.dump(dict(T=T, n_worlds=n_worlds, scenarios=SCENARIOS, rows=rows,
+        json.dump(dict(T=T, n_worlds=n_worlds, scenarios=SCENARIOS,
+                       provenance=collect_provenance(), rows=rows,
                        lesion_rows=lesion_rows), fh)
     return rows
 
