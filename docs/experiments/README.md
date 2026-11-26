@@ -30,6 +30,6 @@
 
 | 버전 | 요약 | 상태 | 산출물 |
 | --- | --- | --- | --- |
-| [v1](v1.md) | 초기 생태계 · 5종 코어 비교 (독성/가치표 신호 부족) | 완료 | [archive_v1/results/report.md](../../archive_v1/results/report.md) |
-| [v2](v2.md) | 미각 · 능동 섭취 · 커리큘럼 · `mlp_hebb` 도입 (생애 중 학습 실패) | 완료 | [archive_v2/results/report.md](../../archive_v2/results/report.md) · [REVIEW_v2.md](../REVIEW_v2.md) |
+| [v1](v1.md) | 초기 생태계 · 5종 코어 비교 (독성/가치표 신호 부족) | 완료 | [archives/v1/results/report.md](../../archives/v1/results/report.md) |
+| [v2](v2.md) | 미각 · 능동 섭취 · 커리큘럼 · `mlp_hebb` 도입 (생애 중 학습 실패) | 완료 | [archives/v2/results/report.md](../../archives/v2/results/report.md) · [v2-review.md](v2-review.md) |
 | [v3](v3.md) | 매 생애 가치 재배정 · `mlp_small` · lesion · 5 seed (학습 미발현, 대조군 역전) | 완료 | [results/report.md](../../results/report.md) |
