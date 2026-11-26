@@ -35,3 +35,30 @@ def test_embodied_world_is_deterministic():
     assert w1.total_deaths == w2.total_deaths
     for a, b in zip(w1.orgs, w2.orgs):
         assert np.isclose(a.x, b.x) and np.isclose(a.y, b.y)
+
+
+def _ready_world(n_ready):
+    """World with n_ready organisms that all satisfy the reproduction condition this tick."""
+    from src.embodied import MIN_AGE
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.orgs = []
+    for i in range(n_ready):
+        org = build_organism(i, random_dna(seed=100 + i), x=8.0 + (i % 8) * 6.0, y=8.0 + (i // 8) * 6.0, hd=0.0)
+        org.age, org.energy, org.repro_cd = MIN_AGE + 10, 1.0, 0
+        w.orgs.append(org)
+    w.next_oid = n_ready
+    return w
+
+
+def test_population_cap_holds_when_every_parent_is_ready():
+    # Regression: the cap used to count only already-processed organisms, so a full world of
+    # ready parents could grow to 1.5 x N_MAX in one tick.
+    w = _ready_world(N_MAX)
+    w.step()
+    assert len(w.orgs) <= N_MAX
+    assert w.total_births == 0
+
+    w = _ready_world(N_MAX - 8)
+    w.step()
+    assert len(w.orgs) == N_MAX
+    assert w.total_births == 8

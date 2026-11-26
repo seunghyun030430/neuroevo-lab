@@ -142,6 +142,9 @@ class EmbodiedWorld:
 
         survivors = []
         newborns = []
+        # Live head-count for the N_MAX cap: includes organisms not yet processed this tick,
+        # so the cap holds regardless of where in the list a parent sits.
+        pop = len(self.orgs)
 
         for org in self.orgs:
             n = len(org.u)
@@ -232,11 +235,12 @@ class EmbodiedWorld:
 
             if org.hp <= 0.0 or org.age >= MAX_AGE:
                 self.total_deaths += 1
+                pop -= 1
                 continue
 
             # 7. Period-based endogenous reproduction with DNA mutation
             if (org.age >= MIN_AGE and org.energy >= REPRO_TH and org.repro_cd <= 0
-                    and len(survivors) + len(newborns) < N_MAX):
+                    and pop < N_MAX):
                 child_dna = mutate_dna(org.dna, seed=int(self.rng.integers(0, 2**31 - 1)))
                 ang = float(self.rng.uniform(0.0, 2.0 * math.pi))
                 cx = min(max(org.x + math.cos(ang) * (org.radius * 2.2), 2.0), WORLD_SIZE - 2.0)
@@ -250,6 +254,7 @@ class EmbodiedWorld:
                 org.energy -= REPRO_COST
                 org.repro_cd = REPRO_CD
                 self.total_births += 1
+                pop += 1
                 newborns.append(child)
 
             survivors.append(org)

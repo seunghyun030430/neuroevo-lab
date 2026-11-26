@@ -288,6 +288,8 @@ function stepWorld() {
   tick++;
   const senseR = 9.0, senseR2 = senseR * senseR;
   const survivors = [], newborns = [];
+  // Live head-count for the N_MAX cap (includes organisms not yet processed this tick)
+  let pop = orgs.length;
 
   for (const org of orgs) {
     const b = org.body, n = b.n;
@@ -369,9 +371,9 @@ function stepWorld() {
 
     org.age++;
     if (org.reproCd > 0) org.reproCd--;
-    if (org.hp <= 0 || org.age >= MAX_AGE) { deaths++; continue; }
+    if (org.hp <= 0 || org.age >= MAX_AGE) { deaths++; pop--; continue; }
 
-    if (org.age >= MIN_AGE && org.energy >= REPRO_TH && org.reproCd <= 0 && survivors.length + newborns.length < N_MAX) {
+    if (org.age >= MIN_AGE && org.energy >= REPRO_TH && org.reproCd <= 0 && pop < N_MAX) {
       const ang = Math.random() * Math.PI * 2;
       const cx = Math.min(Math.max(org.x + Math.cos(ang) * b.radius * 2.2, 2), WORLD_SIZE - 2);
       const cy = Math.min(Math.max(org.y + Math.sin(ang) * b.radius * 2.2, 2), WORLD_SIZE - 2);
@@ -379,6 +381,7 @@ function stepWorld() {
       org.energy -= REPRO_COST;
       org.reproCd = REPRO_CD;
       births++;
+      pop++;
     }
     survivors.push(org);
   }
