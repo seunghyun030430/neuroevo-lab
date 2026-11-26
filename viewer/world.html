@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Embodied 2D World — 15-Param DNA Organisms</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; min-height: 100vh; padding: 16px; gap: 12px;
+  }
+  header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header p { font-size: 13px; color: var(--muted); }
+  .layout { display: grid; grid-template-columns: 1fr 330px; gap: 14px; flex: 1; }
+  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+  .stage {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  canvas#world {
+    width: 100%; max-width: 720px; aspect-ratio: 1 / 1; display: block;
+    border-radius: 8px; cursor: pointer; background: #070a0f;
+  }
+  .sidebar {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; display: flex; flex-direction: column; gap: 14px; font-size: 13px;
+  }
+  .section h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); margin-bottom: 8px;
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 8px; }
+  button {
+    background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 8px; font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  button:hover { background: #30363d; border-color: #8b949e; }
+  button.primary { background: #1f6feb; border-color: #388bfd; }
+  button.active { background: #238636; border-color: #2ea043; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat-box { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .stat-box .k { font-size: 11px; color: var(--muted); }
+  .stat-box .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
+  .inspect-box {
+    background: #0d1117; border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--muted);
+  }
+  .inspect-box strong { color: var(--text); }
+  .mini-row { display: flex; gap: 10px; align-items: center; }
+  canvas#bodyMini, canvas#dnaMini { border: 1px solid var(--border); border-radius: 4px; background: #0b0f14; }
+  .hint { font-size: 11px; color: var(--muted); line-height: 1.5; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: #79c0ff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>실시간 2D 체화 생태계 (15개 숫자 DNA → 몸 · 감각 · 신경 · 섬모 추진)</h1>
+  <p>개체를 클릭하면 해당 생명체의 세포 몸체와 15개 DNA를 실시간으로 관찰합니다. 빈 공간 클릭: 먹이 투하</p>
+</header>
+
+<div class="layout">
+  <div class="stage">
+    <canvas id="world" width="720" height="720"></canvas>
+  </div>
+
+  <div class="sidebar">
+    <div class="section">
+      <h2>시뮬레이션 제어</h2>
+      <div class="btn-row">
+        <button id="btnPlay" class="primary">⏸ 정지</button>
+        <button id="btnReset">🔄 새 월드</button>
+      </div>
+      <div class="btn-3">
+        <button id="sp1" class="active">1×</button>
+        <button id="sp10">10×</button>
+        <button id="sp100">100×</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button id="btnSkip5k">⏩ +5,000틱</button>
+        <button id="btnSkip20k">⏭ +20,000틱</button>
+      </div>
+      <div id="skipStatus" class="hint" style="margin-top:6px;"></div>
+    </div>
+
+    <div class="section">
+      <h2>생태계 현황 & 진화 추이</h2>
+      <div class="stats">
+        <div class="stat-box"><div class="k">틱 (Tick)</div><div class="v" id="stTick">0</div></div>
+        <div class="stat-box"><div class="k">생존 개체</div><div class="v" id="stPop">0</div></div>
+        <div class="stat-box"><div class="k">최고 세대</div><div class="v" id="stGen">0</div></div>
+        <div class="stat-box"><div class="k">평균 세포 수</div><div class="v" id="stCells">0</div></div>
+        <div class="stat-box"><div class="k">누적 출생</div><div class="v" id="stBirths">0</div></div>
+        <div class="stat-box"><div class="k">누적 사망</div><div class="v" id="stDeaths">0</div></div>
+      </div>
+      <canvas id="chart" width="300" height="90" style="width:100%; height:90px; margin-top:8px; border:1px solid var(--border); border-radius:6px; background:#0b0f14;"></canvas>
+      <div class="hint" style="margin-top:4px;">
+        <span style="color:#4ade80;">■</span> 개체 수 &nbsp;
+        <span style="color:#58a6ff;">■</span> 평균 세포 수 &nbsp;
+        <span style="color:#facc15;">■</span> 평균 세대
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>선택 개체 인스펙터</h2>
+      <div class="inspect-box" id="inspectText">
+        <div>월드에서 헤엄치는 개체를 클릭하세요.</div>
+        <div class="mini-row">
+          <canvas id="bodyMini" width="110" height="110"></canvas>
+          <canvas id="dnaMini" width="170" height="110"></canvas>
+        </div>
+        <div id="orgMeta" class="hint">선택된 개체 없음</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>작동 원리 (하드코딩 0%)</h2>
+      <div class="hint">
+        • <strong>외곽 세포</strong>가 바깥 방향 먹이/벽을 직접 감지<br>
+        • <strong>신경 파동</strong>이 인접 연결 <code>w = uᵢ·vⱼ</code>로 실시간 전파<br>
+        • <strong>섬모 추진 · 토크</strong>: 좌우 세포 활성 차이로 자동 회전<br>
+        • <strong>자연선택</strong>: <code>age ≥ 200</code> & <code>E ≥ 0.85</code> 시 DNA 변이 번식
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const WORLD_SIZE = 64, BODY_GRID = 9, BODY_STEPS = 6, BODY_MAX_CELLS = 20, CELL_SCALE = 0.28;
+const N_FOOD = 150, FOOD_REGROW = 70, N_MAX = 48, N_MIN = 8;
+const MIN_AGE = 200, MAX_AGE = 1600, REPRO_TH = 0.85, REPRO_COST = 0.45, REPRO_CD = 140;
+const NBRS = [[-1,0],[1,0],[0,-1],[0,1]];
+
+function randn() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function randomDNA() {
+  const W = new Float32Array(12);
+  for (let i = 0; i < 12; i++) W[i] = randn() * 1.1;
+  const b = new Float32Array(3);
+  for (let i = 0; i < 3; i++) b[i] = randn() * 0.4;
+  return { W, b, sigma: 0.2 };
+}
+
+function mutateDNA(dna) {
+  const newSigma = Math.max(0.03, Math.min(0.7, dna.sigma * Math.exp(0.2 * randn())));
+  const mut = (arr) => {
+    const out = new Float32Array(arr.length);
+    for (let i = 0; i < arr.length; i++) out[i] = arr[i] + (Math.random() < 0.35 ? randn() * newSigma : 0);
+    return out;
+  };
+  return { W: mut(dna.W), b: mut(dna.b), sigma: newSigma };
+}
+
+function developBody(dna) {
+  const c = (BODY_GRID - 1) / 2, mid = Math.floor(BODY_GRID / 2);
+  let alive = new Uint8Array(BODY_GRID * BODY_GRID);
+  let state = new Float32Array(BODY_GRID * BODY_GRID * 2);
+  alive[mid * BODY_GRID + mid] = 1;
+
+  for (let s = 0; s < BODY_STEPS; s++) {
+    const na = new Uint8Array(alive), ns = new Float32Array(state);
+    let cnt = 0; for (let i = 0; i < alive.length; i++) if (alive[i]) cnt++;
+    const cands = [];
+    for (let y = 0; y < BODY_GRID; y++) {
+      for (let x = 0; x < BODY_GRID; x++) {
+        const idx = y * BODY_GRID + x;
+        let k = 0, nu = 0, nv = 0;
+        for (const [dy, dx] of NBRS) {
+          const ny = y + dy, nx = x + dx;
+          if (ny >= 0 && ny < BODY_GRID && nx >= 0 && nx < BODY_GRID && alive[ny * BODY_GRID + nx]) {
+            k++; nu += state[(ny * BODY_GRID + nx) * 2]; nv += state[(ny * BODY_GRID + nx) * 2 + 1];
+          }
+        }
+        if (!alive[idx] && k === 0) continue;
+        if (k > 0) { nu /= k; nv /= k; }
+        const gx = Math.abs((x - c) / c), gy = (y - c) / c;
+        const W = dna.W, b = dna.b;
+        const grow = b[0] + W[0]*gx + W[1]*gy + W[2]*nu + W[3]*nv;
+        const u = Math.tanh(b[1] + W[4]*gx + W[5]*gy + W[6]*nu + W[7]*nv);
+        const v = Math.tanh(b[2] + W[8]*gx + W[9]*gy + W[10]*nu + W[11]*nv);
+        cands.push({ grow, x, y, idx, u, v, was: !!alive[idx] });
+      }
+    }
+    cands.sort((a, b) => (b.grow - a.grow) || (Math.abs(a.x - mid) - Math.abs(b.x - mid)) || (a.y - b.y) || (a.x - b.x));
+    for (const cd of cands) {
+      if (cd.was) { ns[cd.idx*2] = cd.u; ns[cd.idx*2+1] = cd.v; }
+      else if (cd.grow > 0 && cnt < BODY_MAX_CELLS) {
+        na[cd.idx] = 1; ns[cd.idx*2] = cd.u; ns[cd.idx*2+1] = cd.v; cnt++;
+      }
+    }
+    alive = na; state = ns;
+  }
+
+  const cells = [], idMap = new Int32Array(BODY_GRID * BODY_GRID).fill(-1);
+  let sx = 0, sy = 0;
+  for (let y = 0; y < BODY_GRID; y++) {
+    for (let x = 0; x < BODY_GRID; x++) {
+      const idx = y * BODY_GRID + x;
+      if (alive[idx]) {
+        idMap[idx] = cells.length;
+        cells.push({ gx: x, gy: y, u: state[idx*2], v: state[idx*2+1] });
+        sx += x; sy += y;
+      }
+    }
+  }
+  const n = cells.length, cx = sx / n, cy = sy / n;
+  const rx = new Float32Array(n), ry = new Float32Array(n);
+  const nx = new Float32Array(n), ny = new Float32Array(n);
+  const isB = new Uint8Array(n);
+  let maxR = 0.2;
+  for (let i = 0; i < n; i++) {
+    rx[i] = (cells[i].gx - cx) * CELL_SCALE;
+    ry[i] = -(cells[i].gy - cy) * CELL_SCALE;
+    maxR = Math.max(maxR, Math.hypot(rx[i], ry[i]));
+    let ox = 0, oy = 0;
+    for (const [dy, dx] of NBRS) {
+      const yy = cells[i].gy + dy, xx = cells[i].gx + dx;
+      if (yy < 0 || yy >= BODY_GRID || xx < 0 || xx >= BODY_GRID || !alive[yy * BODY_GRID + xx]) {
+        ox += dx; oy -= dy;
+      }
+    }
+    const nm = Math.hypot(ox, oy);
+    if (nm > 1e-6) { isB[i] = 1; nx[i] = ox / nm; ny[i] = oy / nm; }
+  }
+  const edges = [];
+  for (let i = 0; i < n; i++) {
+    for (const [dy, dx] of NBRS) {
+      const yy = cells[i].gy + dy, xx = cells[i].gx + dx;
+      if (yy >= 0 && yy < BODY_GRID && xx >= 0 && xx < BODY_GRID) {
+        const j = idMap[yy * BODY_GRID + xx];
+        if (j >= 0) {
+          const w = cells[i].u * cells[j].v;
+          if (Math.abs(w) > 0.05) edges.push({ src: i, dst: j, w });
+        }
+      }
+    }
+  }
+  return { cells, n, rx, ry, nx, ny, isB, edges, radius: maxR + 0.5 * CELL_SCALE };
+}
+
+let tick = 0, nextId = 1, births = 0, deaths = 0;
+let orgs = [], foods = [], selectedId = null;
+let playing = true, stepsPerFrame = 1, skipping = false;
+let history = []; // { pop, cells, gen }
+
+function recordHistory() {
+  let sumC = 0, sumG = 0;
+  for (const o of orgs) { sumC += o.body.n; sumG += o.gen; }
+  const n = Math.max(orgs.length, 1);
+  history.push({ pop: orgs.length, cells: sumC / n, gen: sumG / n });
+  if (history.length > 300) history.shift();
+}
+
+function spawnOrg(dna, x, y, gen = 0, energy = 0.65) {
+  const body = developBody(dna);
+  return {
+    id: nextId++, dna, body, x, y, hd: (Math.random() * 2 - 1) * Math.PI,
+    gen, age: 0, energy, hp: 1.0, reproCd: 80, eaten: 0,
+    act: new Float32Array(body.n), nextAct: new Float32Array(body.n),
+  };
+}
+
+function resetWorld() {
+  tick = 0; nextId = 1; births = 0; deaths = 0; selectedId = null; history = [];
+  orgs = []; foods = [];
+  for (let i = 0; i < N_FOOD; i++) {
+    foods.push({ x: 3 + Math.random() * (WORLD_SIZE - 6), y: 3 + Math.random() * (WORLD_SIZE - 6), alive: true, timer: 0 });
+  }
+  for (let i = 0; i < 24; i++) {
+    orgs.push(spawnOrg(randomDNA(), 4 + Math.random() * (WORLD_SIZE - 8), 4 + Math.random() * (WORLD_SIZE - 8)));
+  }
+  recordHistory();
+}
+
+function stepWorld() {
+  tick++;
+  const senseR = 9.0, senseR2 = senseR * senseR;
+  const survivors = [], newborns = [];
+
+  for (const org of orgs) {
+    const b = org.body, n = b.n;
+    const ch = Math.cos(org.hd), sh = Math.sin(org.hd);
+    const ext = new Float32Array(n);
+
+    // Boundary food sensing
+    for (let f = 0; f < foods.length; f++) {
+      const fd = foods[f];
+      if (!fd.alive) continue;
+      const dx = fd.x - org.x, dy = fd.y - org.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= senseR2) continue;
+      const bfY = dx * ch + dy * sh;
+      const bfX = dx * sh - dy * ch;
+      for (let i = 0; i < n; i++) {
+        if (!b.isB[i]) continue;
+        const vx = bfX - b.rx[i], vy = bfY - b.ry[i];
+        const dist = Math.hypot(vx, vy) + 1e-4;
+        const align = (vx * b.nx[i] + vy * b.ny[i]) / dist;
+        if (align > 0) {
+          const sig = align * Math.max(0, 1 - dist / senseR) * 1.4;
+          if (sig > ext[i]) ext[i] = sig;
+        }
+      }
+    }
+
+    // Wall inhibition + hunger diffusion
+    const wallD = Math.min(org.x, WORLD_SIZE - org.x, org.y, WORLD_SIZE - org.y);
+    const wallSig = wallD < 4 ? (1 - wallD / 4) * 0.6 : 0;
+    const hunger = (0.5 - org.energy) * 0.25;
+    for (let i = 0; i < n; i++) {
+      ext[i] += hunger - (b.isB[i] ? wallSig : 0);
+      org.nextAct[i] = ext[i];
+    }
+
+    // Nerve-net wave
+    for (const e of b.edges) org.nextAct[e.dst] += e.w * org.act[e.src];
+    let fSum = 0, tSum = 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.tanh(org.nextAct[i]);
+      org.act[i] = a;
+      const f = 0.5 * (a + 1);
+      fSum += f;
+      tSum += b.rx[i] * f;
+    }
+
+    // Cilia thrust & torque
+    const thrust = (fSum / Math.pow(n, 0.78)) * 0.18;
+    const torque = Math.max(-0.3, Math.min(0.3, (tSum / Math.pow(n, 0.9)) * 0.55));
+    org.hd += torque;
+    const margin = b.radius + 0.5;
+    org.x = Math.min(Math.max(org.x + Math.cos(org.hd) * thrust, margin), WORLD_SIZE - margin);
+    org.y = Math.min(Math.max(org.y + Math.sin(org.hd) * thrust, margin), WORLD_SIZE - margin);
+
+    // Metabolism
+    org.energy -= 0.0007 + 0.00009 * n + 0.0012 * thrust * thrust;
+
+    // Eat on contact
+    const eatR2 = (b.radius + 0.65) ** 2;
+    let maxBAct = -1;
+    for (let i = 0; i < n; i++) if (b.isB[i] && org.act[i] > maxBAct) maxBAct = org.act[i];
+    if (maxBAct > -0.1) {
+      for (let f = 0; f < foods.length; f++) {
+        const fd = foods[f];
+        if (!fd.alive) continue;
+        const dx = fd.x - org.x, dy = fd.y - org.y;
+        if (dx * dx + dy * dy < eatR2) {
+          fd.alive = false; fd.timer = FOOD_REGROW;
+          org.energy = Math.min(1.0, org.energy + 0.22);
+          org.eaten++;
+          break;
+        }
+      }
+    }
+
+    if (org.energy <= 0) { org.energy = 0; org.hp -= 0.012; }
+    else if (org.energy > 0.35) org.hp = Math.min(1.0, org.hp + 0.001);
+
+    org.age++;
+    if (org.reproCd > 0) org.reproCd--;
+    if (org.hp <= 0 || org.age >= MAX_AGE) { deaths++; continue; }
+
+    if (org.age >= MIN_AGE && org.energy >= REPRO_TH && org.reproCd <= 0 && survivors.length + newborns.length < N_MAX) {
+      const ang = Math.random() * Math.PI * 2;
+      const cx = Math.min(Math.max(org.x + Math.cos(ang) * b.radius * 2.2, 2), WORLD_SIZE - 2);
+      const cy = Math.min(Math.max(org.y + Math.sin(ang) * b.radius * 2.2, 2), WORLD_SIZE - 2);
+      newborns.push(spawnOrg(mutateDNA(org.dna), cx, cy, org.gen + 1, REPRO_COST));
+      org.energy -= REPRO_COST;
+      org.reproCd = REPRO_CD;
+      births++;
+    }
+    survivors.push(org);
+  }
+  orgs = survivors.concat(newborns);
+  while (orgs.length < N_MIN) {
+    orgs.push(spawnOrg(randomDNA(), 4 + Math.random() * (WORLD_SIZE - 8), 4 + Math.random() * (WORLD_SIZE - 8)));
+  }
+
+  for (const fd of foods) {
+    if (!fd.alive && --fd.timer <= 0) {
+      fd.x = 3 + Math.random() * (WORLD_SIZE - 6);
+      fd.y = 3 + Math.random() * (WORLD_SIZE - 6);
+      fd.alive = true;
+    }
+  }
+  if (tick % 100 === 0) recordHistory();
+}
+
+const wCv = document.getElementById("world"), wCtx = wCv.getContext("2d");
+const bCv = document.getElementById("bodyMini"), bCtx = bCv.getContext("2d");
+const dCv = document.getElementById("dnaMini"), dCtx = dCv.getContext("2d");
+const cCv = document.getElementById("chart"), cCtx = cCv.getContext("2d");
+
+function drawChart() {
+  const W = cCv.width, H = cCv.height, pad = 6;
+  cCtx.fillStyle = "#0b0f14";
+  cCtx.fillRect(0, 0, W, H);
+  if (history.length < 2) return;
+  const maxG = Math.max(1, ...history.map(h => h.gen));
+  const plot = (fn, maxV, color) => {
+    cCtx.beginPath();
+    for (let i = 0; i < history.length; i++) {
+      const x = pad + (i / (history.length - 1)) * (W - pad * 2);
+      const y = H - pad - Math.min(1, fn(history[i]) / maxV) * (H - pad * 2);
+      if (i === 0) cCtx.moveTo(x, y); else cCtx.lineTo(x, y);
+    }
+    cCtx.strokeStyle = color;
+    cCtx.lineWidth = 1.6;
+    cCtx.stroke();
+  };
+  plot(h => h.pop, N_MAX, "#4ade80");
+  plot(h => h.cells, BODY_MAX_CELLS, "#58a6ff");
+  plot(h => h.gen, maxG, "#facc15");
+}
+
+function actColor(a) {
+  const t = Math.max(-1, Math.min(1, a));
+  if (t >= 0) return `rgb(${Math.round(50 + 60 * t)}, ${Math.round(145 + 110 * t)}, ${Math.round(120 + 135 * t)})`;
+  const u = -t;
+  return `rgb(${Math.round(110 + 140 * u)}, ${Math.round(70 - 20 * u)}, ${Math.round(90 + 30 * u)})`;
+}
+
+function heatColor(v) {
+  const t = Math.max(-1, Math.min(1, v / 1.8));
+  if (t >= 0) return `rgb(${Math.round(25 + t * 225)},${Math.round(30 + t * 65)},${Math.round(40 + t * 40)})`;
+  const u = -t;
+  return `rgb(${Math.round(25 + u * 25)},${Math.round(30 + u * 110)},${Math.round(40 + u * 210)})`;
+}
+
+function drawWorld() {
+  const W = wCv.width, sc = W / WORLD_SIZE;
+  wCtx.fillStyle = "#070a0f";
+  wCtx.fillRect(0, 0, W, W);
+
+  // Subtle grid
+  wCtx.strokeStyle = "#111822";
+  wCtx.lineWidth = 1;
+  for (let i = 8; i < WORLD_SIZE; i += 8) {
+    wCtx.beginPath(); wCtx.moveTo(i * sc, 0); wCtx.lineTo(i * sc, W); wCtx.stroke();
+    wCtx.beginPath(); wCtx.moveTo(0, i * sc); wCtx.lineTo(W, i * sc); wCtx.stroke();
+  }
+
+  // Foods
+  wCtx.fillStyle = "#4ade80";
+  for (const fd of foods) {
+    if (!fd.alive) continue;
+    wCtx.beginPath();
+    wCtx.arc(fd.x * sc, fd.y * sc, 3.2, 0, Math.PI * 2);
+    wCtx.fill();
+  }
+
+  // Organisms (actual 2D cell bodies!)
+  let maxGen = 0, sumCells = 0, selOrg = null;
+  for (const org of orgs) {
+    if (org.gen > maxGen) maxGen = org.gen;
+    sumCells += org.body.n;
+    if (org.id === selectedId) selOrg = org;
+
+    const ch = Math.cos(org.hd), sh = Math.sin(org.hd);
+    const b = org.body;
+    const isSel = org.id === selectedId;
+
+    if (isSel) {
+      wCtx.beginPath();
+      wCtx.arc(org.x * sc, org.y * sc, (b.radius + 0.5) * sc, 0, Math.PI * 2);
+      wCtx.strokeStyle = "#facc15";
+      wCtx.lineWidth = 2;
+      wCtx.stroke();
+    }
+
+    // Draw each cell in world coordinates
+    const cellR = CELL_SCALE * sc * 0.62;
+    for (let i = 0; i < b.n; i++) {
+      const wx = org.x + b.ry[i] * ch + b.rx[i] * sh;
+      const wy = org.y + b.ry[i] * sh - b.rx[i] * ch;
+      wCtx.beginPath();
+      wCtx.arc(wx * sc, wy * sc, cellR, 0, Math.PI * 2);
+      wCtx.fillStyle = actColor(org.act[i]);
+      wCtx.fill();
+    }
+
+    // Tiny heading indicator
+    wCtx.beginPath();
+    wCtx.moveTo(org.x * sc, org.y * sc);
+    wCtx.lineTo((org.x + ch * (b.radius + 0.35)) * sc, (org.y + sh * (b.radius + 0.35)) * sc);
+    wCtx.strokeStyle = "rgba(255,255,255,0.45)";
+    wCtx.lineWidth = 1.2;
+    wCtx.stroke();
+  }
+
+  document.getElementById("stTick").textContent = tick.toLocaleString();
+  document.getElementById("stPop").textContent = orgs.length;
+  document.getElementById("stGen").textContent = maxGen;
+  document.getElementById("stCells").textContent = orgs.length ? (sumCells / orgs.length).toFixed(1) : "0";
+  document.getElementById("stBirths").textContent = births;
+  document.getElementById("stDeaths").textContent = deaths;
+
+  drawInspector(selOrg);
+  drawChart();
+}
+
+function drawInspector(org) {
+  bCtx.fillStyle = "#0b0f14"; bCtx.fillRect(0, 0, bCv.width, bCv.height);
+  dCtx.fillStyle = "#0b0f14"; dCtx.fillRect(0, 0, dCv.width, dCv.height);
+  if (!org) {
+    document.getElementById("orgMeta").textContent = "선택된 개체 없음 (월드에서 클릭)";
+    return;
+  }
+  const b = org.body, cs = bCv.width / BODY_GRID;
+  for (const e of b.edges) {
+    const ca = b.cells[e.src], cb = b.cells[e.dst];
+    bCtx.beginPath();
+    bCtx.moveTo((ca.gx + 0.5) * cs, (ca.gy + 0.5) * cs);
+    bCtx.lineTo((cb.gx + 0.5) * cs, (cb.gy + 0.5) * cs);
+    bCtx.strokeStyle = e.w >= 0 ? "rgba(74,222,128,0.7)" : "rgba(251,113,133,0.7)";
+    bCtx.lineWidth = 1.5;
+    bCtx.stroke();
+  }
+  for (let i = 0; i < b.n; i++) {
+    const c = b.cells[i];
+    bCtx.beginPath();
+    bCtx.arc((c.gx + 0.5) * cs, (c.gy + 0.5) * cs, cs * 0.36, 0, Math.PI * 2);
+    bCtx.fillStyle = actColor(org.act[i]);
+    bCtx.fill();
+  }
+
+  // Mini 15-param DNA heatmap (3x5: W 3x4 + b 3x1)
+  const cw = (dCv.width - 12) / 5, ch = (dCv.height - 12) / 3;
+  for (let r = 0; r < 3; r++) {
+    for (let col = 0; col < 5; col++) {
+      const v = col < 4 ? org.dna.W[r * 4 + col] : org.dna.b[r];
+      dCtx.fillStyle = heatColor(v);
+      dCtx.fillRect(6 + col * cw + 1, 6 + r * ch + 1, cw - 2, ch - 2);
+    }
+  }
+  document.getElementById("orgMeta").innerHTML =
+    `<strong>ID #${org.id}</strong> · 세대 <strong>${org.gen}</strong> · 세포 <strong>${b.n}개</strong><br>` +
+    `나이 ${org.age} / ${MAX_AGE} · 에너지 ${(org.energy * 100).toFixed(0)}% · 식사 ${org.eaten}회 · σ=${org.dna.sigma.toFixed(2)}`;
+}
+
+wCv.onclick = (ev) => {
+  const rect = wCv.getBoundingClientRect();
+  const wx = ((ev.clientX - rect.left) / rect.width) * WORLD_SIZE;
+  const wy = ((ev.clientY - rect.top) / rect.height) * WORLD_SIZE;
+  let best = null, bestD = 3.0;
+  for (const org of orgs) {
+    const d = Math.hypot(org.x - wx, org.y - wy);
+    if (d < Math.max(org.body.radius + 1.0, bestD)) { bestD = d; best = org; }
+  }
+  if (best) {
+    selectedId = best.id;
+  } else {
+    // Drop a cluster of food where clicked!
+    for (let k = 0; k < 5; k++) {
+      foods.push({ x: wx + (Math.random() - 0.5) * 3, y: wy + (Math.random() - 0.5) * 3, alive: true, timer: 0 });
+    }
+  }
+};
+
+document.getElementById("btnPlay").onclick = () => {
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "⏸ 정지" : "▶ 재생";
+};
+document.getElementById("btnReset").onclick = () => { skipping = false; resetWorld(); };
+function setSpeed(s, id) {
+  stepsPerFrame = s;
+  for (const bid of ["sp1", "sp10", "sp100"]) document.getElementById(bid).classList.toggle("active", bid === id);
+}
+document.getElementById("sp1").onclick = () => setSpeed(1, "sp1");
+document.getElementById("sp10").onclick = () => setSpeed(10, "sp10");
+document.getElementById("sp100").onclick = () => setSpeed(100, "sp100");
+
+function fastSkip(totalTicks) {
+  if (skipping) return;
+  skipping = true;
+  const st = document.getElementById("skipStatus");
+  let done = 0;
+  const chunk = 500;
+  const t0 = performance.now();
+  function runChunk() {
+    if (!skipping) { st.textContent = ""; return; }
+    const n = Math.min(chunk, totalTicks - done);
+    for (let i = 0; i < n; i++) stepWorld();
+    done += n;
+    drawWorld();
+    if (done < totalTicks) {
+      st.textContent = `시간 돌리는 중... ${done.toLocaleString()} / ${totalTicks.toLocaleString()}틱`;
+      setTimeout(runChunk, 0);
+    } else {
+      skipping = false;
+      const sec = ((performance.now() - t0) / 1000).toFixed(2);
+      st.textContent = `+${totalTicks.toLocaleString()}틱 완료 (${sec}초)`;
+    }
+  }
+  runChunk();
+}
+document.getElementById("btnSkip5k").onclick = () => fastSkip(5000);
+document.getElementById("btnSkip20k").onclick = () => fastSkip(20000);
+
+resetWorld();
+function loop() {
+  if (playing && !skipping) for (let i = 0; i < stepsPerFrame; i++) stepWorld();
+  drawWorld();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
