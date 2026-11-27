@@ -1,140 +1,245 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Embodied 2D World — 15-Param DNA Organisms</title>
+<title>Embodied 2D World</title>
 <style>
   :root {
-    --bg: #0d1117; --panel: #161b22; --border: #30363d;
-    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --bg: #0b0e13; --surface: rgba(16, 20, 27, 0.78); --surface-solid: #11151c;
+    --line: rgba(255, 255, 255, 0.07); --line-strong: rgba(255, 255, 255, 0.14);
+    --text: #e6e9ef; --muted: #8a93a3; --faint: #5b6372;
+    --accent: #7aa2ff;
+    --food: rgba(214, 166, 79, 0.6);
+    --act-pos: #5eead4; --act-neg: #fb7185;
+    --select: #ffffff;
+    --world: #06080c; --grid: rgba(255, 255, 255, 0.035);
+    --radius: 10px;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
   body {
     background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    display: flex; flex-direction: column; min-height: 100vh; padding: 16px; gap: 12px;
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+    display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden;
   }
-  header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
-  header h1 { font-size: 18px; font-weight: 600; }
-  header p { font-size: 13px; color: var(--muted); }
-  .layout { display: grid; grid-template-columns: 1fr 330px; gap: 14px; flex: 1; }
-  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
-  .stage {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-    padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  }
+  [hidden] { display: none !important; }
+
+  /* Stage */
+  .main { position: relative; display: flex; min-height: 0; }
+  .stage { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; padding: 16px; }
+  .world-wrap { position: relative; }
   canvas#world {
-    width: 100%; max-width: 720px; aspect-ratio: 1 / 1; display: block;
-    border-radius: 8px; cursor: pointer; background: #070a0f;
+    display: block; border-radius: 12px; cursor: crosshair;
+    background: var(--world); box-shadow: 0 0 0 1px var(--line);
   }
-  .sidebar {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-    padding: 14px; display: flex; flex-direction: column; gap: 14px; font-size: 13px;
+  canvas#world { touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas#world.hovering { cursor: pointer; }
+  canvas#world.dragging { cursor: grabbing; }
+
+  /* Zoom controls */
+  .zoom-ctl {
+    position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 4px; border-radius: var(--radius); border: 1px solid var(--line);
+    background: var(--surface); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
-  .section h2 {
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
-    color: var(--muted); margin-bottom: 8px;
+  .zoom-ctl button { border: 0; width: 28px; height: 28px; font-size: 15px; color: var(--muted); }
+  .zoom-ctl button:hover { color: var(--text); }
+  .zoom-ctl .lvl { font: 10px var(--mono); color: var(--muted); padding: 1px 0; }
+  button.toggle.on { background: rgba(122, 162, 255, 0.16); border-color: var(--accent); color: var(--accent); }
+
+  /* HUD overlay */
+  .hud { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  .hud-card {
+    background: var(--surface); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px;
+    display: grid; grid-template-columns: auto auto; column-gap: 12px; row-gap: 3px; align-items: center;
   }
-  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .btn-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .hud-title { grid-column: 1 / -1; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; margin-bottom: 3px; }
+  .hud-card .k { color: var(--muted); font-size: 11px; }
+  .hud-card .v { font: 600 12px var(--mono); text-align: right; }
+  .hud-foot { grid-column: 1 / -1; margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--line); font: 11px var(--mono); color: var(--faint); }
+
+  /* Inspector drawer */
+  .inspector {
+    width: 0; overflow: hidden; flex-shrink: 0; background: var(--surface-solid);
+    border-left: 1px solid transparent; transition: width 0.18s ease;
+  }
+  .inspector.open { width: 300px; border-left-color: var(--line); }
+  .inspector-inner { width: 300px; height: 100%; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 18px; }
+  .insp-head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .insp-title { font-size: 15px; font-weight: 600; }
+  .insp-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .inspector h3 { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; margin-bottom: 8px; }
+  .inspector canvas { display: block; border-radius: 8px; background: var(--world); }
+  .legend { display: flex; gap: 12px; margin-top: 6px; font-size: 11px; color: var(--faint); }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: -0.5px; }
+  .kv { display: grid; grid-template-columns: 1fr auto; row-gap: 4px; font-size: 12px; margin-top: 10px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { font: 11px var(--mono); text-align: right; }
+  .empty { color: var(--muted); font-size: 12px; }
+
+  /* Transport bar */
+  .bar {
+    position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-solid);
+  }
   button {
-    background: #21262d; color: var(--text); border: 1px solid var(--border);
-    border-radius: 6px; padding: 7px 8px; font-size: 12px; font-weight: 500; cursor: pointer;
+    font: inherit; font-size: 12px; color: var(--text); background: transparent;
+    border: 1px solid var(--line-strong); border-radius: 8px; height: 30px; padding: 0 10px;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
   }
-  button:hover { background: #30363d; border-color: #8b949e; }
-  button.primary { background: #1f6feb; border-color: #388bfd; }
-  button.active { background: #238636; border-color: #2ea043; }
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .stat-box { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
-  .stat-box .k { font-size: 11px; color: var(--muted); }
-  .stat-box .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
-  .inspect-box {
-    background: #0d1117; border: 1px solid var(--border); border-radius: 6px;
-    padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--muted);
+  button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.icon { width: 30px; padding: 0; }
+  button.ghost { border-color: transparent; color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b0e13; }
+  button.primary:hover { background: #93b4ff; }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; }
+  .seg button { border: 0; height: 24px; padding: 0 9px; border-radius: 6px; color: var(--muted); }
+  .seg button.on { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+  .divider { width: 1px; height: 18px; background: var(--line-strong); margin: 0 4px; }
+  .spacer { flex: 1; }
+  .progress { width: 110px; height: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); }
+  .status { font: 11px var(--mono); color: var(--muted); }
+  .hint { font-size: 11px; color: var(--faint); }
+  kbd { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 4px; }
+
+  .help {
+    position: absolute; right: 16px; bottom: calc(100% + 8px); width: 340px; z-index: 5;
+    background: var(--surface-solid); border: 1px solid var(--line-strong); border-radius: var(--radius);
+    padding: 14px 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); font-size: 12px; color: var(--muted);
   }
-  .inspect-box strong { color: var(--text); }
-  .mini-row { display: flex; gap: 10px; align-items: center; }
-  canvas#bodyMini, canvas#dnaMini { border: 1px solid var(--border); border-radius: 4px; background: #0b0f14; }
-  .hint { font-size: 11px; color: var(--muted); line-height: 1.5; }
-  code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: #79c0ff; }
+  .help h3 { font-size: 12px; color: var(--text); margin-bottom: 8px; }
+  .help ul { padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+  .help strong { color: var(--text); font-weight: 600; }
+  .help .keys { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  code { font: 11px var(--mono); color: var(--accent); }
+
+  @media (max-width: 900px) { .hint { display: none; } }
+  @media (max-width: 760px) {
+    .stage { padding: 10px; }
+    .inspector { position: absolute; top: 0; right: 0; bottom: 0; z-index: 4; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.5); }
+    .bar { padding: 8px 10px; gap: 6px; }
+    .divider { display: none; }
+    .help { left: 10px; right: 10px; width: auto; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>실시간 2D 체화 생태계 (15개 숫자 DNA → 몸 · 감각 · 신경 · 섬모 추진)</h1>
-  <p>개체를 클릭하면 해당 생명체의 세포 몸체와 15개 DNA를 실시간으로 관찰합니다. 빈 공간 클릭: 먹이 투하</p>
-</header>
-
-<div class="layout">
-  <div class="stage">
-    <canvas id="world" width="720" height="720"></canvas>
+<div class="main">
+  <div class="stage" id="stage">
+    <div class="world-wrap">
+      <canvas id="world"></canvas>
+      <div class="zoom-ctl" aria-label="Zoom">
+        <button class="icon" id="btnZoomIn" title="Zoom in (+)">+</button>
+        <span class="lvl" id="zoomLevel">1.0×</span>
+        <button class="icon" id="btnZoomOut" title="Zoom out (−)">−</button>
+        <button class="icon" id="btnZoomReset" title="Fit world to view (0)">⤢</button>
+      </div>
+      <div class="hud">
+        <div class="hud-card">
+          <div class="hud-title">Embodied 2D World</div>
+          <span class="k">Population</span><span class="v" id="stPop">0</span>
+          <span class="k">Mean cells per organism</span><span class="v" id="stCells">0</span>
+          <span class="k">Highest generation</span><span class="v" id="stGen">0</span>
+          <div class="hud-foot">Tick <span id="stTick">0</span> · Births <span id="stBirths">0</span> · Deaths <span id="stDeaths">0</span></div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <div class="sidebar">
-    <div class="section">
-      <h2>시뮬레이션 제어</h2>
-      <div class="btn-row">
-        <button id="btnPlay" class="primary">⏸ 정지</button>
-        <button id="btnReset">🔄 새 월드</button>
-      </div>
-      <div class="btn-3">
-        <button id="sp1" class="active">1×</button>
-        <button id="sp10">10×</button>
-        <button id="sp100">100×</button>
-      </div>
-      <div class="btn-row" style="margin-top:8px;">
-        <button id="btnSkip5k">⏩ +5,000틱</button>
-        <button id="btnSkip20k">⏭ +20,000틱</button>
-      </div>
-      <div id="skipStatus" class="hint" style="margin-top:6px;"></div>
-    </div>
-
-    <div class="section">
-      <h2>생태계 현황 & 진화 추이</h2>
-      <div class="stats">
-        <div class="stat-box"><div class="k">틱 (Tick)</div><div class="v" id="stTick">0</div></div>
-        <div class="stat-box"><div class="k">생존 개체</div><div class="v" id="stPop">0</div></div>
-        <div class="stat-box"><div class="k">최고 세대</div><div class="v" id="stGen">0</div></div>
-        <div class="stat-box"><div class="k">평균 세포 수</div><div class="v" id="stCells">0</div></div>
-        <div class="stat-box"><div class="k">누적 출생</div><div class="v" id="stBirths">0</div></div>
-        <div class="stat-box"><div class="k">누적 사망</div><div class="v" id="stDeaths">0</div></div>
-      </div>
-      <canvas id="chart" width="300" height="90" style="width:100%; height:90px; margin-top:8px; border:1px solid var(--border); border-radius:6px; background:#0b0f14;"></canvas>
-      <div class="hint" style="margin-top:4px;">
-        <span style="color:#4ade80;">■</span> 개체 수 &nbsp;
-        <span style="color:#58a6ff;">■</span> 평균 세포 수 &nbsp;
-        <span style="color:#facc15;">■</span> 평균 세대
-      </div>
-    </div>
-
-    <div class="section">
-      <h2>선택 개체 인스펙터</h2>
-      <div class="inspect-box" id="inspectText">
-        <div>월드에서 헤엄치는 개체를 클릭하세요.</div>
-        <div class="mini-row">
-          <canvas id="bodyMini" width="110" height="110"></canvas>
-          <canvas id="dnaMini" width="170" height="110"></canvas>
+  <aside class="inspector" id="inspector" aria-label="Organism inspector">
+    <div class="inspector-inner">
+      <div class="insp-head">
+        <div>
+          <div class="insp-title" id="inspTitle">Organism</div>
+          <div class="insp-sub" id="inspSub"></div>
         </div>
-        <div id="orgMeta" class="hint">선택된 개체 없음</div>
+        <div style="display:flex; gap:4px;">
+          <button class="toggle" id="btnFollow" title="Camera follows this organism (F)">Follow</button>
+          <button class="icon ghost" id="btnClose" title="Close (Esc)">✕</button>
+        </div>
       </div>
+      <div id="inspAlive">
+        <section>
+          <h3>Body and nerve net <span style="font-weight:400;color:var(--faint)">(front is up)</span></h3>
+          <canvas id="bodyMini"></canvas>
+          <div class="legend">
+            <span><i style="background:var(--act-pos)"></i>Positive activity or weight</span>
+            <span><i style="background:var(--act-neg)"></i>Negative activity or weight</span>
+          </div>
+        </section>
+        <section style="margin-top:18px">
+          <h3>State</h3>
+          <dl class="kv">
+            <dt>Energy</dt><dd id="kvEnergy"></dd>
+            <dt>Health</dt><dd id="kvHp"></dd>
+            <dt>Age (ticks)</dt><dd id="kvAge"></dd>
+            <dt>Food eaten</dt><dd id="kvEaten"></dd>
+            <dt>Neural connections</dt><dd id="kvEdges"></dd>
+            <dt>Mutation step σ</dt><dd id="kvSigma"></dd>
+            <dt>Reproduction</dt><dd id="kvRepro"></dd>
+          </dl>
+        </section>
+        <section style="margin-top:18px">
+          <h3>Genome: 15 parameters</h3>
+          <canvas id="dnaMini"></canvas>
+        </section>
+      </div>
+      <div id="inspDead" class="empty" hidden>This organism has died.</div>
     </div>
+  </aside>
+</div>
 
-    <div class="section">
-      <h2>작동 원리 (하드코딩 0%)</h2>
-      <div class="hint">
-        • <strong>외곽 세포</strong>가 바깥 방향 먹이/벽을 직접 감지<br>
-        • <strong>신경 파동</strong>이 인접 연결 <code>w = uᵢ·vⱼ</code>로 실시간 전파<br>
-        • <strong>섬모 추진 · 토크</strong>: 좌우 세포 활성 차이로 자동 회전<br>
-        • <strong>자연선택</strong>: <code>age ≥ 200</code> & <code>E ≥ 0.85</code> 시 DNA 변이 번식
-      </div>
+<div class="bar">
+  <button id="btnPlay" class="icon primary" title="Play / pause (Space)"></button>
+  <div class="seg" id="speedSeg" role="group" aria-label="Simulation speed">
+    <button data-speed="1" class="on" title="1×">1×</button>
+    <button data-speed="10" title="10×">10×</button>
+    <button data-speed="100" title="100×">100×</button>
+  </div>
+  <div class="divider"></div>
+  <button id="btnSkip5k" title="Fast-forward 5,000 ticks">+5k ticks</button>
+  <button id="btnSkip20k" title="Fast-forward 20,000 ticks">+20k ticks</button>
+  <div class="progress" id="skipProg" hidden><div></div></div>
+  <span class="status" id="skipStatus"></span>
+  <div class="spacer"></div>
+  <span class="hint">Click organism: inspect · Click empty space: drop food · Wheel: zoom · Drag: pan</span>
+  <button id="btnReset" title="Start a new random world">New world</button>
+  <button id="btnHelp" class="icon" title="How it works (?)">?</button>
+
+  <div class="help" id="help" hidden>
+    <h3>How it works</h3>
+    <ul>
+      <li><strong>Body</strong>: a 15-parameter genome grows each organism from one cell into up to 20 cells.</li>
+      <li><strong>Sensing</strong>: boundary cells sense food within 9 units along their outward normal; walls within 4 units inhibit them.</li>
+      <li><strong>Nerve net</strong>: each tick, <code>a = tanh(W·a + input)</code>. Adjacent cells connect with <code>w = uᵢ·vⱼ</code>.</li>
+      <li><strong>Movement</strong>: every cell pushes forward by <code>(a + 1) / 2</code>; a left–right imbalance turns the body.</li>
+      <li><strong>Eating</strong>: touching food while a boundary cell has activity above −0.1 gives +0.22 energy.</li>
+      <li><strong>Life cycle</strong>: at age ≥ 200, energy ≥ 0.85 and after a 140-tick cooldown, an organism makes one child with a mutated genome. It dies when health reaches 0 or at age 1600.</li>
+      <li>There is no fitness score. Organisms that survive and reproduce pass on their genomes.</li>
+    </ul>
+    <div class="keys">
+      <span><kbd>Space</kbd> Play / pause</span>
+      <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Speed 1× / 10× / 100×</span>
+      <span><kbd>Esc</kbd> Deselect</span>
+      <span>Wheel or pinch: zoom · Drag: pan</span>
+      <span><kbd>+</kbd><kbd>−</kbd> Zoom in / out</span>
+      <span><kbd>0</kbd> Fit world</span>
+      <span><kbd>F</kbd> Follow selected</span>
     </div>
   </div>
 </div>
 
 <script>
-const WORLD_SIZE = 64, BODY_GRID = 9, BODY_STEPS = 6, BODY_MAX_CELLS = 20, CELL_SCALE = 0.28;
-const N_FOOD = 150, FOOD_REGROW = 70, N_MAX = 48, N_MIN = 8;
+// Mirrors src/embodied.py (3x world, area-scaled food / population counts)
+const WORLD_SIZE = 192, BODY_GRID = 9, BODY_STEPS = 6, BODY_MAX_CELLS = 20, CELL_SCALE = 0.28;
+const N_FOOD = 1350, FOOD_REGROW = 70, N_MAX = 432, N_MIN = 72, N_INIT = 216;
 const MIN_AGE = 200, MAX_AGE = 1600, REPRO_TH = 0.85, REPRO_COST = 0.45, REPRO_CD = 140;
 const NBRS = [[-1,0],[1,0],[0,-1],[0,1]];
 
@@ -253,16 +358,6 @@ function developBody(dna) {
 let tick = 0, nextId = 1, births = 0, deaths = 0;
 let orgs = [], foods = [], selectedId = null;
 let playing = true, stepsPerFrame = 1, skipping = false;
-let history = []; // { pop, cells, gen }
-
-function recordHistory() {
-  let sumC = 0, sumG = 0;
-  for (const o of orgs) { sumC += o.body.n; sumG += o.gen; }
-  const n = Math.max(orgs.length, 1);
-  history.push({ pop: orgs.length, cells: sumC / n, gen: sumG / n });
-  if (history.length > 300) history.shift();
-}
-
 function spawnOrg(dna, x, y, gen = 0, energy = 0.65) {
   const body = developBody(dna);
   return {
@@ -273,23 +368,47 @@ function spawnOrg(dna, x, y, gen = 0, energy = 0.65) {
 }
 
 function resetWorld() {
-  tick = 0; nextId = 1; births = 0; deaths = 0; selectedId = null; history = [];
+  tick = 0; nextId = 1; births = 0; deaths = 0; selectedId = null;
   orgs = []; foods = [];
   for (let i = 0; i < N_FOOD; i++) {
     foods.push({ x: 3 + Math.random() * (WORLD_SIZE - 6), y: 3 + Math.random() * (WORLD_SIZE - 6), alive: true, timer: 0 });
   }
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < N_INIT; i++) {
     orgs.push(spawnOrg(randomDNA(), 4 + Math.random() * (WORLD_SIZE - 8), 4 + Math.random() * (WORLD_SIZE - 8)));
   }
-  recordHistory();
+}
+
+// Uniform grid over alive food, rebuilt once per tick. Cell = sense radius, so any
+// query touches at most 3x3 cells. Lookups only prune pairs that are out of range;
+// results match a full scan (sensing takes a max; eating picks the lowest food index).
+const SENSE_R = 9.0, FOOD_CELL = SENSE_R;
+const FG_N = Math.ceil(WORLD_SIZE / FOOD_CELL);
+const foodGrid = Array.from({ length: FG_N * FG_N }, () => []);
+const fgCell = (v) => Math.max(0, Math.min(FG_N - 1, Math.floor(v / FOOD_CELL)));
+function buildFoodGrid() {
+  for (const cell of foodGrid) cell.length = 0;
+  for (let f = 0; f < foods.length; f++) {
+    const fd = foods[f];
+    if (fd.alive) foodGrid[fgCell(fd.y) * FG_N + fgCell(fd.x)].push(f);
+  }
+}
+function forFoodNear(x, y, r, fn) {
+  const x0 = fgCell(x - r), x1 = fgCell(x + r), y0 = fgCell(y - r), y1 = fgCell(y + r);
+  for (let gy = y0; gy <= y1; gy++) {
+    for (let gx = x0; gx <= x1; gx++) {
+      const cell = foodGrid[gy * FG_N + gx];
+      for (let k = 0; k < cell.length; k++) fn(cell[k]);
+    }
+  }
 }
 
 function stepWorld() {
   tick++;
-  const senseR = 9.0, senseR2 = senseR * senseR;
+  const senseR = SENSE_R, senseR2 = senseR * senseR;
   const survivors = [], newborns = [];
   // Live head-count for the N_MAX cap (includes organisms not yet processed this tick)
   let pop = orgs.length;
+  buildFoodGrid();
 
   for (const org of orgs) {
     const b = org.body, n = b.n;
@@ -297,12 +416,12 @@ function stepWorld() {
     const ext = new Float32Array(n);
 
     // Boundary food sensing
-    for (let f = 0; f < foods.length; f++) {
+    forFoodNear(org.x, org.y, senseR, (f) => {
       const fd = foods[f];
-      if (!fd.alive) continue;
+      if (!fd.alive) return;
       const dx = fd.x - org.x, dy = fd.y - org.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 >= senseR2) continue;
+      if (d2 >= senseR2) return;
       const bfY = dx * ch + dy * sh;
       const bfX = dx * sh - dy * ch;
       for (let i = 0; i < n; i++) {
@@ -315,7 +434,7 @@ function stepWorld() {
           if (sig > ext[i]) ext[i] = sig;
         }
       }
-    }
+    });
 
     // Wall inhibition + hunger diffusion
     const wallD = Math.min(org.x, WORLD_SIZE - org.x, org.y, WORLD_SIZE - org.y);
@@ -353,16 +472,18 @@ function stepWorld() {
     let maxBAct = -1;
     for (let i = 0; i < n; i++) if (b.isB[i] && org.act[i] > maxBAct) maxBAct = org.act[i];
     if (maxBAct > -0.1) {
-      for (let f = 0; f < foods.length; f++) {
+      let hit = -1;
+      forFoodNear(org.x, org.y, Math.sqrt(eatR2), (f) => {
         const fd = foods[f];
-        if (!fd.alive) continue;
+        if (!fd.alive || (hit >= 0 && f > hit)) return;
         const dx = fd.x - org.x, dy = fd.y - org.y;
-        if (dx * dx + dy * dy < eatR2) {
-          fd.alive = false; fd.timer = FOOD_REGROW;
-          org.energy = Math.min(1.0, org.energy + 0.22);
-          org.eaten++;
-          break;
-        }
+        if (dx * dx + dy * dy < eatR2) hit = f;
+      });
+      if (hit >= 0) {
+        const fd = foods[hit];
+        fd.alive = false; fd.timer = FOOD_REGROW;
+        org.energy = Math.min(1.0, org.energy + 0.22);
+        org.eaten++;
       }
     }
 
@@ -397,220 +518,488 @@ function stepWorld() {
       fd.alive = true;
     }
   }
-  if (tick % 100 === 0) recordHistory();
 }
 
-const wCv = document.getElementById("world"), wCtx = wCv.getContext("2d");
-const bCv = document.getElementById("bodyMini"), bCtx = bCv.getContext("2d");
-const dCv = document.getElementById("dnaMini"), dCtx = dCv.getContext("2d");
-const cCv = document.getElementById("chart"), cCtx = cCv.getContext("2d");
+// ───────────────────────── Rendering · UI ─────────────────────────
+const $ = (id) => document.getElementById(id);
+const TAU = Math.PI * 2;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const rootCss = getComputedStyle(document.documentElement);
+const tok = (name) => rootCss.getPropertyValue(name).trim();
+const COL = {
+  world: tok("--world"), grid: tok("--grid"), food: tok("--food"),
+  select: tok("--select"), accent: tok("--accent"), muted: tok("--muted"), faint: tok("--faint"),
+};
+// Sign palette shared by activation, nerve edges and DNA weights: + cyan / − rose
+const NEUTRAL = [104, 114, 132], POS = [94, 234, 212], NEG = [251, 113, 133];
+const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function mixRGB(a, b, t) {
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+}
+function signColor(v, scale) {
+  const t = clamp(v / scale, -1, 1);
+  return t >= 0 ? mixRGB(NEUTRAL, POS, t) : mixRGB(NEUTRAL, NEG, -t);
+}
+const actColor = (a) => signColor(a, 1);
+const heatColor = (v) => signColor(v, 1.8);
 
-function drawChart() {
-  const W = cCv.width, H = cCv.height, pad = 6;
-  cCtx.fillStyle = "#0b0f14";
-  cCtx.fillRect(0, 0, W, H);
-  if (history.length < 2) return;
-  const maxG = Math.max(1, ...history.map(h => h.gen));
-  const plot = (fn, maxV, color) => {
-    cCtx.beginPath();
-    for (let i = 0; i < history.length; i++) {
-      const x = pad + (i / (history.length - 1)) * (W - pad * 2);
-      const y = H - pad - Math.min(1, fn(history[i]) / maxV) * (H - pad * 2);
-      if (i === 0) cCtx.moveTo(x, y); else cCtx.lineTo(x, y);
-    }
-    cCtx.strokeStyle = color;
-    cCtx.lineWidth = 1.6;
-    cCtx.stroke();
-  };
-  plot(h => h.pop, N_MAX, "#4ade80");
-  plot(h => h.cells, BODY_MAX_CELLS, "#58a6ff");
-  plot(h => h.gen, maxG, "#facc15");
+// HiDPI-aware canvas sizing: draw in CSS pixels, back with devicePixelRatio
+function fitCanvas(cv, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = w + "px"; cv.style.height = h + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
 }
 
-function actColor(a) {
-  const t = Math.max(-1, Math.min(1, a));
-  if (t >= 0) return `rgb(${Math.round(50 + 60 * t)}, ${Math.round(145 + 110 * t)}, ${Math.round(120 + 135 * t)})`;
-  const u = -t;
-  return `rgb(${Math.round(110 + 140 * u)}, ${Math.round(70 - 20 * u)}, ${Math.round(90 + 30 * u)})`;
+const wCv = $("world"), stageEl = $("stage");
+let wCtx = null, worldPx = 0;
+function layoutWorld() {
+  const pad = window.innerWidth <= 760 ? 20 : 32;
+  const s = Math.max(240, Math.floor(Math.min(stageEl.clientWidth, stageEl.clientHeight) - pad));
+  if (s === worldPx && wCtx) return;
+  worldPx = s;
+  wCtx = fitCanvas(wCv, s, s);
 }
+new ResizeObserver(layoutWorld).observe(stageEl);
+layoutWorld();
 
-function heatColor(v) {
-  const t = Math.max(-1, Math.min(1, v / 1.8));
-  if (t >= 0) return `rgb(${Math.round(25 + t * 225)},${Math.round(30 + t * 65)},${Math.round(40 + t * 40)})`;
-  const u = -t;
-  return `rgb(${Math.round(25 + u * 25)},${Math.round(30 + u * 110)},${Math.round(40 + u * 210)})`;
-}
+const BODY_W = 268, BODY_H = 180, DNA_W = 268, DNA_H = 96;
+const bCtx = fitCanvas($("bodyMini"), BODY_W, BODY_H);
+const dCtx = fitCanvas($("dnaMini"), DNA_W, DNA_H);
+
+let ripples = []; // food-drop feedback rings
+const RIPPLE_LIFE = 24;
 
 function drawWorld() {
-  const W = wCv.width, sc = W / WORLD_SIZE;
-  wCtx.fillStyle = "#070a0f";
-  wCtx.fillRect(0, 0, W, W);
+  const W = worldPx, sc = W / WORLD_SIZE, ctx = wCtx;
+  updateCamera();
+  const onePx = 1 / cam.zoom; // one screen pixel, in pre-zoom drawing units
+  ctx.fillStyle = COL.world;
+  ctx.fillRect(0, 0, W, W);
+  ctx.save();
+  ctx.translate(W / 2, W / 2);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cam.x * sc, -cam.y * sc);
 
-  // Subtle grid
-  wCtx.strokeStyle = "#111822";
-  wCtx.lineWidth = 1;
-  for (let i = 8; i < WORLD_SIZE; i += 8) {
-    wCtx.beginPath(); wCtx.moveTo(i * sc, 0); wCtx.lineTo(i * sc, W); wCtx.stroke();
-    wCtx.beginPath(); wCtx.moveTo(0, i * sc); wCtx.lineTo(W, i * sc); wCtx.stroke();
+  // Grid (finer once zoomed in)
+  const gridStep = cam.zoom >= 12 ? 2 : cam.zoom >= 3 ? 8 : 32;
+  ctx.strokeStyle = COL.grid; ctx.lineWidth = onePx;
+  ctx.beginPath();
+  for (let i = gridStep; i < WORLD_SIZE; i += gridStep) {
+    ctx.moveTo(i * sc, 0); ctx.lineTo(i * sc, W);
+    ctx.moveTo(0, i * sc); ctx.lineTo(W, i * sc);
   }
+  ctx.stroke();
 
-  // Foods
-  wCtx.fillStyle = "#4ade80";
+  // Food: small and muted so organisms stay the subject
+  // Food grows only with √zoom so it stays secondary when zoomed in
+  const fr = Math.max(1.1, 0.14 * sc) * Math.sqrt(cam.zoom) * onePx;
+  ctx.fillStyle = COL.food;
+  ctx.beginPath();
   for (const fd of foods) {
     if (!fd.alive) continue;
-    wCtx.beginPath();
-    wCtx.arc(fd.x * sc, fd.y * sc, 3.2, 0, Math.PI * 2);
-    wCtx.fill();
+    ctx.moveTo(fd.x * sc + fr, fd.y * sc);
+    ctx.arc(fd.x * sc, fd.y * sc, fr, 0, TAU);
   }
+  ctx.fill();
 
-  // Organisms (actual 2D cell bodies!)
+  for (const r of ripples) {
+    const t = r.age / RIPPLE_LIFE;
+    ctx.beginPath();
+    ctx.arc(r.x * sc, r.y * sc, (0.6 + 2.4 * t) * sc, 0, TAU);
+    ctx.strokeStyle = `rgba(214,166,79,${0.55 * (1 - t)})`;
+    ctx.lineWidth = 1.25 * onePx;
+    ctx.stroke();
+    r.age++;
+  }
+  ripples = ripples.filter((r) => r.age < RIPPLE_LIFE);
+
+  // Organisms: membrane + true-scale cell bodies
   let maxGen = 0, sumCells = 0, selOrg = null;
+  const cellR = CELL_SCALE * sc * 0.56;
+  ctx.lineCap = "round";
   for (const org of orgs) {
     if (org.gen > maxGen) maxGen = org.gen;
     sumCells += org.body.n;
-    if (org.id === selectedId) selOrg = org;
-
-    const ch = Math.cos(org.hd), sh = Math.sin(org.hd);
-    const b = org.body;
     const isSel = org.id === selectedId;
+    if (isSel) selOrg = org;
 
-    if (isSel) {
-      wCtx.beginPath();
-      wCtx.arc(org.x * sc, org.y * sc, (b.radius + 0.5) * sc, 0, Math.PI * 2);
-      wCtx.strokeStyle = "#facc15";
-      wCtx.lineWidth = 2;
-      wCtx.stroke();
-    }
+    const b = org.body, ch = Math.cos(org.hd), sh = Math.sin(org.hd);
+    const ox = org.x * sc, oy = org.y * sc, R = b.radius * sc;
 
-    // Draw each cell in world coordinates
-    const cellR = CELL_SCALE * sc * 0.62;
+    if (R * cam.zoom < LOD_PX) {
+      // Too small on screen to resolve cells: one dot in the mean-activation color
+      let sumA = 0;
+      for (let i = 0; i < b.n; i++) sumA += org.act[i];
+      ctx.beginPath();
+      ctx.arc(ox, oy, Math.max(R, 2.2 * onePx), 0, TAU);
+      ctx.fillStyle = actColor(sumA / b.n);
+      ctx.fill();
+    } else {
+    ctx.beginPath();
+    ctx.arc(ox, oy, R, 0, TAU);
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.10)";
+    ctx.lineWidth = onePx;
+    ctx.stroke();
+
     for (let i = 0; i < b.n; i++) {
       const wx = org.x + b.ry[i] * ch + b.rx[i] * sh;
       const wy = org.y + b.ry[i] * sh - b.rx[i] * ch;
-      wCtx.beginPath();
-      wCtx.arc(wx * sc, wy * sc, cellR, 0, Math.PI * 2);
-      wCtx.fillStyle = actColor(org.act[i]);
-      wCtx.fill();
+      ctx.beginPath();
+      ctx.arc(wx * sc, wy * sc, cellR, 0, TAU);
+      ctx.fillStyle = actColor(org.act[i]);
+      ctx.fill();
     }
 
-    // Tiny heading indicator
-    wCtx.beginPath();
-    wCtx.moveTo(org.x * sc, org.y * sc);
-    wCtx.lineTo((org.x + ch * (b.radius + 0.35)) * sc, (org.y + sh * (b.radius + 0.35)) * sc);
-    wCtx.strokeStyle = "rgba(255,255,255,0.45)";
-    wCtx.lineWidth = 1.2;
-    wCtx.stroke();
+    // Heading tick just outside the membrane
+    ctx.beginPath();
+    const t0 = R + 1.5 * onePx, t1 = R + Math.max(5 * onePx, 0.3 * sc);
+    ctx.moveTo(ox + ch * t0, oy + sh * t0);
+    ctx.lineTo(ox + ch * t1, oy + sh * t1);
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = 1.25 * onePx;
+    ctx.stroke();
+    } // end detailed (cell-level) drawing
+
+    if (isSel) {
+      const rr = R + 7 * onePx;
+      ctx.beginPath();
+      ctx.arc(ox, oy, rr, 0, TAU);
+      ctx.strokeStyle = "rgba(255,255,255,0.14)";
+      ctx.lineWidth = 5 * onePx;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(ox, oy, rr, 0, TAU);
+      ctx.strokeStyle = COL.select;
+      ctx.lineWidth = 1.5 * onePx;
+      ctx.stroke();
+    }
   }
+  ctx.restore();
 
-  document.getElementById("stTick").textContent = tick.toLocaleString();
-  document.getElementById("stPop").textContent = orgs.length;
-  document.getElementById("stGen").textContent = maxGen;
-  document.getElementById("stCells").textContent = orgs.length ? (sumCells / orgs.length).toFixed(1) : "0";
-  document.getElementById("stBirths").textContent = births;
-  document.getElementById("stDeaths").textContent = deaths;
+  $("stTick").textContent = tick.toLocaleString();
+  $("stPop").textContent = orgs.length;
+  $("stGen").textContent = maxGen;
+  $("stCells").textContent = orgs.length ? (sumCells / orgs.length).toFixed(1) : "0";
+  $("stBirths").textContent = births.toLocaleString();
+  $("stDeaths").textContent = deaths.toLocaleString();
 
-  drawInspector(selOrg);
-  drawChart();
+  updateInspector(selOrg);
 }
 
-function drawInspector(org) {
-  bCtx.fillStyle = "#0b0f14"; bCtx.fillRect(0, 0, bCv.width, bCv.height);
-  dCtx.fillStyle = "#0b0f14"; dCtx.fillRect(0, 0, dCv.width, dCv.height);
-  if (!org) {
-    document.getElementById("orgMeta").textContent = "선택된 개체 없음 (월드에서 클릭)";
-    return;
+const inspEl = $("inspector");
+function updateInspector(org) {
+  const open = selectedId !== null;
+  inspEl.classList.toggle("open", open);
+  if (!open) return;
+  $("inspTitle").textContent = `Organism #${selectedId}`;
+  $("inspAlive").hidden = !org;
+  $("inspDead").hidden = !!org;
+  if (!org) { $("inspSub").textContent = "Dead"; return; }
+
+  const b = org.body;
+  $("inspSub").textContent = `Generation ${org.gen} · ${b.n} cells`;
+  $("kvEnergy").textContent = `${org.energy.toFixed(2)} / 1.00`;
+  $("kvHp").textContent = `${org.hp.toFixed(2)} / 1.00`;
+  $("kvAge").textContent = `${org.age} / ${MAX_AGE}`;
+  $("kvEaten").textContent = `${org.eaten}`;
+  $("kvEdges").textContent = `${b.edges.length}`;
+  $("kvSigma").textContent = org.dna.sigma.toFixed(3);
+  $("kvRepro").textContent = org.age < MIN_AGE ? `Immature (${MIN_AGE - org.age} ticks to go)`
+    : org.reproCd > 0 ? `Cooldown (${org.reproCd} ticks)`
+    : org.energy < REPRO_TH ? `Needs energy ≥ ${REPRO_TH}` : "Ready";
+
+  drawBodyMini(org);
+  drawDnaMini(org);
+}
+
+function drawBodyMini(org) {
+  const ctx = bCtx, b = org.body;
+  ctx.clearRect(0, 0, BODY_W, BODY_H);
+  const cs = (Math.min(BODY_W, BODY_H) - 16) / BODY_GRID;
+  const ox = (BODY_W - cs * BODY_GRID) / 2, oy = (BODY_H - cs * BODY_GRID) / 2;
+  const px = (g) => ox + (g + 0.5) * cs, py = (g) => oy + (g + 0.5) * cs;
+
+  // Empty developmental slots
+  ctx.fillStyle = "rgba(255,255,255,0.06)";
+  for (let y = 0; y < BODY_GRID; y++) {
+    for (let x = 0; x < BODY_GRID; x++) {
+      ctx.beginPath(); ctx.arc(px(x), py(y), 1.2, 0, TAU); ctx.fill();
+    }
   }
-  const b = org.body, cs = bCv.width / BODY_GRID;
+  // Nerve edges (sign-colored, alpha by |w|)
+  ctx.lineCap = "round";
   for (const e of b.edges) {
     const ca = b.cells[e.src], cb = b.cells[e.dst];
-    bCtx.beginPath();
-    bCtx.moveTo((ca.gx + 0.5) * cs, (ca.gy + 0.5) * cs);
-    bCtx.lineTo((cb.gx + 0.5) * cs, (cb.gy + 0.5) * cs);
-    bCtx.strokeStyle = e.w >= 0 ? "rgba(74,222,128,0.7)" : "rgba(251,113,133,0.7)";
-    bCtx.lineWidth = 1.5;
-    bCtx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px(ca.gx), py(ca.gy));
+    ctx.lineTo(px(cb.gx), py(cb.gy));
+    ctx.strokeStyle = rgb(e.w >= 0 ? POS : NEG, 0.25 + 0.6 * Math.min(1, Math.abs(e.w)));
+    ctx.lineWidth = 1 + 2 * Math.min(1, Math.abs(e.w));
+    ctx.stroke();
   }
   for (let i = 0; i < b.n; i++) {
     const c = b.cells[i];
-    bCtx.beginPath();
-    bCtx.arc((c.gx + 0.5) * cs, (c.gy + 0.5) * cs, cs * 0.36, 0, Math.PI * 2);
-    bCtx.fillStyle = actColor(org.act[i]);
-    bCtx.fill();
+    ctx.beginPath();
+    ctx.arc(px(c.gx), py(c.gy), cs * 0.24, 0, TAU);
+    ctx.fillStyle = actColor(org.act[i]);
+    ctx.fill();
+    if (b.isB[i]) {
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
   }
+}
 
-  // Mini 15-param DNA heatmap (3x5: W 3x4 + b 3x1)
-  const cw = (dCv.width - 12) / 5, ch = (dCv.height - 12) / 3;
+const DNA_COLS = ["gx", "gy", "nu", "nv", "b"], DNA_ROWS = ["grow", "u", "v"];
+function drawDnaMini(org) {
+  const ctx = dCtx;
+  ctx.clearRect(0, 0, DNA_W, DNA_H);
+  const labelW = 36, headH = 16, gap = 2;
+  const cw = (DNA_W - labelW - 6) / DNA_COLS.length, rh = (DNA_H - headH - 4) / DNA_ROWS.length;
+  ctx.font = `10px ${tok("--mono")}`;
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = COL.faint;
+  ctx.textAlign = "center";
+  DNA_COLS.forEach((c, j) => ctx.fillText(c, labelW + j * cw + cw / 2, headH / 2 + 1));
+  ctx.textAlign = "right";
+  DNA_ROWS.forEach((r, i) => ctx.fillText(r, labelW - 6, headH + i * rh + rh / 2));
+  ctx.textAlign = "center";
   for (let r = 0; r < 3; r++) {
     for (let col = 0; col < 5; col++) {
       const v = col < 4 ? org.dna.W[r * 4 + col] : org.dna.b[r];
-      dCtx.fillStyle = heatColor(v);
-      dCtx.fillRect(6 + col * cw + 1, 6 + r * ch + 1, cw - 2, ch - 2);
+      const x = labelW + col * cw, y = headH + r * rh;
+      ctx.fillStyle = heatColor(v);
+      ctx.beginPath();
+      ctx.roundRect(x + gap / 2, y + gap / 2, cw - gap, rh - gap, 4);
+      ctx.fill();
+      ctx.fillStyle = Math.abs(v) > 0.9 ? "rgba(6,8,12,0.85)" : "rgba(230,233,239,0.85)";
+      ctx.fillText((v >= 0 ? "+" : "") + v.toFixed(2), x + cw / 2, y + rh / 2 + 0.5);
     }
   }
-  document.getElementById("orgMeta").innerHTML =
-    `<strong>ID #${org.id}</strong> · 세대 <strong>${org.gen}</strong> · 세포 <strong>${b.n}개</strong><br>` +
-    `나이 ${org.age} / ${MAX_AGE} · 에너지 ${(org.energy * 100).toFixed(0)}% · 식사 ${org.eaten}회 · σ=${org.dna.sigma.toFixed(2)}`;
 }
 
-wCv.onclick = (ev) => {
+// ───────────────────────── Interaction ─────────────────────────
+// Camera: center (x, y) in world units, zoom ≥ 1, clamped so the view never leaves the world
+const ZOOM_MIN = 1, ZOOM_MAX = 36, FOLLOW_ZOOM = 8;
+const LOD_PX = 5; // organisms smaller than this (screen px radius) are drawn as a single dot
+const cam = { x: WORLD_SIZE / 2, y: WORLD_SIZE / 2, zoom: 1, follow: false };
+function clampCam() {
+  const half = WORLD_SIZE / (2 * cam.zoom);
+  cam.x = clamp(cam.x, half, WORLD_SIZE - half);
+  cam.y = clamp(cam.y, half, WORLD_SIZE - half);
+}
+const pxPerWorld = () => (worldPx / WORLD_SIZE) * cam.zoom;
+function screenToWorld(sx, sy) { // sx, sy: CSS px relative to the canvas
+  const k = pxPerWorld();
+  return [cam.x + (sx - worldPx / 2) / k, cam.y + (sy - worldPx / 2) / k];
+}
+function canvasPoint(ev) {
   const rect = wCv.getBoundingClientRect();
-  const wx = ((ev.clientX - rect.left) / rect.width) * WORLD_SIZE;
-  const wy = ((ev.clientY - rect.top) / rect.height) * WORLD_SIZE;
-  let best = null, bestD = 3.0;
+  return [ev.clientX - rect.left, ev.clientY - rect.top];
+}
+const eventToWorld = (ev) => screenToWorld(...canvasPoint(ev));
+function updateZoomLabel() { $("zoomLevel").textContent = cam.zoom.toFixed(1) + "×"; }
+function zoomAt(sx, sy, factor) {
+  const [wx, wy] = screenToWorld(sx, sy);
+  cam.zoom = clamp(cam.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+  if (!cam.follow) { // keep the world point under the cursor fixed
+    const k = pxPerWorld();
+    cam.x = wx - (sx - worldPx / 2) / k;
+    cam.y = wy - (sy - worldPx / 2) / k;
+  }
+  clampCam();
+  updateZoomLabel();
+}
+const zoomCenter = (factor) => zoomAt(worldPx / 2, worldPx / 2, factor);
+function setFollow(on) {
+  cam.follow = on && selectedId !== null;
+  $("btnFollow").classList.toggle("on", cam.follow);
+  if (cam.follow && cam.zoom < FOLLOW_ZOOM) { cam.zoom = FOLLOW_ZOOM; updateZoomLabel(); }
+}
+function resetView() {
+  setFollow(false);
+  cam.zoom = 1; cam.x = cam.y = WORLD_SIZE / 2;
+  updateZoomLabel();
+}
+function updateCamera() {
+  if (cam.follow) {
+    const org = orgs.find((o) => o.id === selectedId);
+    if (org) { cam.x += (org.x - cam.x) * 0.25; cam.y += (org.y - cam.y) * 0.25; }
+    else setFollow(false);
+  }
+  clampCam();
+}
+function pickOrg(wx, wy) {
+  // Hit area: the body plus a margin, but never smaller than ~10 screen px
+  const tol = 10 / pxPerWorld();
+  let best = null, bestD = Infinity;
   for (const org of orgs) {
     const d = Math.hypot(org.x - wx, org.y - wy);
-    if (d < Math.max(org.body.radius + 1.0, bestD)) { bestD = d; best = org; }
+    if (d < Math.max(org.body.radius + 0.5, tol) && d < bestD) { bestD = d; best = org; }
   }
-  if (best) {
-    selectedId = best.id;
-  } else {
-    // Drop a cluster of food where clicked!
-    for (let k = 0; k < 5; k++) {
-      foods.push({ x: wx + (Math.random() - 0.5) * 3, y: wy + (Math.random() - 0.5) * 3, alive: true, timer: 0 });
-    }
-  }
-};
-
-document.getElementById("btnPlay").onclick = () => {
-  playing = !playing;
-  document.getElementById("btnPlay").textContent = playing ? "⏸ 정지" : "▶ 재생";
-};
-document.getElementById("btnReset").onclick = () => { skipping = false; resetWorld(); };
-function setSpeed(s, id) {
-  stepsPerFrame = s;
-  for (const bid of ["sp1", "sp10", "sp100"]) document.getElementById(bid).classList.toggle("active", bid === id);
+  return best;
 }
-document.getElementById("sp1").onclick = () => setSpeed(1, "sp1");
-document.getElementById("sp10").onclick = () => setSpeed(10, "sp10");
-document.getElementById("sp100").onclick = () => setSpeed(100, "sp100");
+function handleTap(wx, wy) {
+  const best = pickOrg(wx, wy);
+  if (best) { selectedId = best.id; return; }
+  // Drop a cluster of food where clicked
+  for (let k = 0; k < 5; k++) {
+    foods.push({ x: wx + (Math.random() - 0.5) * 3, y: wy + (Math.random() - 0.5) * 3, alive: true, timer: 0 });
+  }
+  ripples.push({ x: wx, y: wy, age: 0 });
+}
 
+// Pointer input: tap = select / drop food, drag = pan, two-finger pinch = zoom
+const pointers = new Map();
+let drag = null, pinchDist = 0;
+const DRAG_THRESHOLD = 4;
+wCv.addEventListener("pointerdown", (ev) => {
+  wCv.setPointerCapture(ev.pointerId);
+  const p = canvasPoint(ev);
+  pointers.set(ev.pointerId, p);
+  if (pointers.size === 1) drag = { x0: p[0], y0: p[1], moved: false };
+  else if (pointers.size === 2) {
+    if (drag) drag.moved = true;
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+});
+wCv.addEventListener("pointermove", (ev) => {
+  const p = canvasPoint(ev);
+  if (!pointers.has(ev.pointerId)) {
+    wCv.classList.toggle("hovering", !!pickOrg(...screenToWorld(...p)));
+    return;
+  }
+  const prev = pointers.get(ev.pointerId);
+  pointers.set(ev.pointerId, p);
+  if (pointers.size >= 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinchDist > 0) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / pinchDist);
+    pinchDist = d;
+    return;
+  }
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(p[0] - drag.x0, p[1] - drag.y0) > DRAG_THRESHOLD) {
+    drag.moved = true;
+    wCv.classList.add("dragging");
+    setFollow(false);
+  }
+  if (drag.moved) {
+    const k = pxPerWorld();
+    cam.x -= (p[0] - prev[0]) / k;
+    cam.y -= (p[1] - prev[1]) / k;
+    clampCam();
+  }
+});
+function endPointer(ev) {
+  if (!pointers.has(ev.pointerId)) return;
+  pointers.delete(ev.pointerId);
+  if (pointers.size === 0) {
+    if (drag && !drag.moved && ev.type === "pointerup") handleTap(...eventToWorld(ev));
+    drag = null;
+    wCv.classList.remove("dragging");
+  }
+}
+wCv.addEventListener("pointerup", endPointer);
+wCv.addEventListener("pointercancel", endPointer);
+wCv.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
+  // Trackpad pinch arrives as ctrl+wheel with small deltas
+  zoomAt(...canvasPoint(ev), Math.exp(-dy * (ev.ctrlKey ? 0.01 : 0.0015)));
+}, { passive: false });
+
+$("btnZoomIn").onclick = () => zoomCenter(1.5);
+$("btnZoomOut").onclick = () => zoomCenter(1 / 1.5);
+$("btnZoomReset").onclick = resetView;
+$("btnFollow").onclick = () => setFollow(!cam.follow);
+$("btnClose").onclick = () => { selectedId = null; setFollow(false); };
+
+// Keep keyboard focus off buttons on mouse click so Space always means play/pause
+for (const btn of document.querySelectorAll("button")) btn.addEventListener("mousedown", (e) => e.preventDefault());
+
+const ICON_PLAY = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>';
+const ICON_PAUSE = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="1.5" width="2.5" height="9" rx=".6" fill="currentColor"/><rect x="7" y="1.5" width="2.5" height="9" rx=".6" fill="currentColor"/></svg>';
+function setPlaying(p) {
+  playing = p;
+  $("btnPlay").innerHTML = p ? ICON_PAUSE : ICON_PLAY;
+  $("btnPlay").setAttribute("aria-label", p ? "Pause" : "Play");
+}
+$("btnPlay").onclick = () => setPlaying(!playing);
+
+const speedBtns = [...document.querySelectorAll("#speedSeg button")];
+function setSpeed(s) {
+  stepsPerFrame = s;
+  for (const btn of speedBtns) btn.classList.toggle("on", +btn.dataset.speed === s);
+}
+for (const btn of speedBtns) btn.onclick = () => setSpeed(+btn.dataset.speed);
+
+const skipBtns = [$("btnSkip5k"), $("btnSkip20k")];
+const skipProg = $("skipProg"), skipBar = skipProg.firstElementChild, skipStatus = $("skipStatus");
+let skipMsgTimer = null;
+function endSkip(msg) {
+  skipping = false;
+  skipProg.hidden = true;
+  skipBtns.forEach((b) => (b.disabled = false));
+  skipStatus.textContent = msg;
+  clearTimeout(skipMsgTimer);
+  if (msg) skipMsgTimer = setTimeout(() => (skipStatus.textContent = ""), 4000);
+}
 function fastSkip(totalTicks) {
   if (skipping) return;
   skipping = true;
-  const st = document.getElementById("skipStatus");
+  skipBtns.forEach((b) => (b.disabled = true));
+  skipProg.hidden = false;
+  skipBar.style.width = "0%";
+  clearTimeout(skipMsgTimer);
   let done = 0;
-  const chunk = 500;
-  const t0 = performance.now();
+  const chunk = 500, t0 = performance.now();
   function runChunk() {
-    if (!skipping) { st.textContent = ""; return; }
+    if (!skipping) return;
     const n = Math.min(chunk, totalTicks - done);
     for (let i = 0; i < n; i++) stepWorld();
     done += n;
     drawWorld();
-    if (done < totalTicks) {
-      st.textContent = `시간 돌리는 중... ${done.toLocaleString()} / ${totalTicks.toLocaleString()}틱`;
-      setTimeout(runChunk, 0);
-    } else {
-      skipping = false;
-      const sec = ((performance.now() - t0) / 1000).toFixed(2);
-      st.textContent = `+${totalTicks.toLocaleString()}틱 완료 (${sec}초)`;
-    }
+    skipBar.style.width = ((done / totalTicks) * 100).toFixed(1) + "%";
+    skipStatus.textContent = `${done.toLocaleString()} / ${totalTicks.toLocaleString()}`;
+    if (done < totalTicks) setTimeout(runChunk, 0);
+    else endSkip(`+${totalTicks.toLocaleString()} ticks in ${((performance.now() - t0) / 1000).toFixed(2)} s`);
   }
   runChunk();
 }
-document.getElementById("btnSkip5k").onclick = () => fastSkip(5000);
-document.getElementById("btnSkip20k").onclick = () => fastSkip(20000);
+$("btnSkip5k").onclick = () => fastSkip(5000);
+$("btnSkip20k").onclick = () => fastSkip(20000);
+$("btnReset").onclick = () => { endSkip(""); ripples = []; resetWorld(); };
 
+const helpEl = $("help");
+$("btnHelp").onclick = (e) => { e.stopPropagation(); helpEl.hidden = !helpEl.hidden; };
+document.addEventListener("click", (e) => { if (!helpEl.hidden && !helpEl.contains(e.target)) helpEl.hidden = true; });
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.code === "Space") { ev.preventDefault(); setPlaying(!playing); }
+  else if (ev.key === "1") setSpeed(1);
+  else if (ev.key === "2") setSpeed(10);
+  else if (ev.key === "3") setSpeed(100);
+  else if (ev.key === "?") helpEl.hidden = !helpEl.hidden;
+  else if (ev.key === "+" || ev.key === "=") zoomCenter(1.5);
+  else if (ev.key === "-" || ev.key === "_") zoomCenter(1 / 1.5);
+  else if (ev.key === "0") resetView();
+  else if (ev.key === "f" || ev.key === "F") setFollow(!cam.follow);
+  else if (ev.key === "Escape") {
+    if (!helpEl.hidden) helpEl.hidden = true;
+    else { selectedId = null; setFollow(false); }
+  }
+});
+
+setPlaying(true);
 resetWorld();
 function loop() {
   if (playing && !skipping) for (let i = 0; i < stepsPerFrame; i++) stepWorld();
