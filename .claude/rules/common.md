@@ -2,7 +2,7 @@
 
 ## 단일 진실원천 (SSOT)
 
-- 물리 상수 · 발달 파라미터 수 · 월드 수치는 코드가 기준이다([src/embodied.py](../../src/embodied.py), [src/dev.py](../../src/dev.py)).
+- 물리 상수 · 발달 파라미터 수 · 월드 수치는 코드가 기준이다([src/embodied.py](../../src/embodied.py), [src/genome.py](../../src/genome.py)).
 - 실험 결과 수치는 생성물이 기준이다(`results/**/summary.json` 등 분석 스크립트 출력).
 - 같은 수치 · 목록을 문서에 중복 기입하지 않는다. 한 곳에 두고 상대 경로 링크로 가리킨다.
 - 규칙이나 문서 구조를 바꾸면 [README.md](../../README.md)의 표가 맞는지 확인한다.

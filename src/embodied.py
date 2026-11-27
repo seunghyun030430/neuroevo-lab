@@ -1,6 +1,6 @@
 """Embodied multi-agent 2D ecosystem driven by the 15-parameter developmental recipe.
 
-Each organism grows its own 2D cell grid from DevDNA (15 floats). Every cell acts as:
+Each organism grows its own 2D cell grid from Genome (15 floats). Every cell acts as:
   - Body mass & metabolic cost (more cells -> larger radius & storage, higher upkeep)
   - Boundary sensor (cells with < 4 neighbors sense food/walls along their outward normal)
   - Nerve-net neuron (activity a_i ripples across adjacent weights w_ij = u_i * v_j)
@@ -16,7 +16,7 @@ import math
 import numba as nb
 import numpy as np
 
-from .dev import DevDNA, develop, mutate_dna, random_dna
+from .genome import Genome, develop, mutate_genome, random_genome
 
 BODY_GRID = 9
 BODY_STEPS = 6
@@ -68,7 +68,7 @@ def _hot_property(name):
 class Organism:
     """One developed organism. Body arrays are fixed at birth; hot fields live in the world."""
 
-    def __init__(self, oid, dna: DevDNA, x, y, hd, gen=0, age=0, energy=0.65, hp=1.0,
+    def __init__(self, oid, genome: Genome, x, y, hd, gen=0, age=0, energy=0.65, hp=1.0,
                  repro_cd=80, eaten=0, rx=None, ry=None, nx=None, ny=None, is_boundary=None,
                  u=None, v=None, act=None, W_net=None, radius=0.5):
         z = np.zeros(0, np.float32)
@@ -78,7 +78,7 @@ class Organism:
                        odo=0.0, turn=0.0, age=int(age),
                        repro_cd=int(repro_cd), eaten=int(eaten), n_children=0)
         self.oid = oid
-        self.dna = dna
+        self.genome = genome
         self.gen = gen
         self.rx = z if rx is None else rx
         self.ry = z if ry is None else ry
@@ -111,10 +111,10 @@ for _name in _HOT_FIELDS:
     setattr(Organism, _name, _hot_property(_name))
 
 
-def build_organism(oid, dna: DevDNA, x, y, hd, gen=0, energy=0.65):
-    """Develop a 15-param DNA into a physical embodied organism."""
-    dev = develop(dna, grid_n=BODY_GRID, steps=BODY_STEPS, bilateral=True, max_cells=BODY_MAX_CELLS)
-    cells = dev["cells"]
+def build_organism(oid, genome: Genome, x, y, hd, gen=0, energy=0.65):
+    """Develop a 15-param genome into a physical embodied organism."""
+    grown = develop(genome, grid_n=BODY_GRID, steps=BODY_STEPS, bilateral=True, max_cells=BODY_MAX_CELLS)
+    cells = grown["cells"]
     n = len(cells)
     coords = np.array([[c["x"], c["y"]] for c in cells], dtype=np.float32)
     cx, cy = coords[:, 0].mean(), coords[:, 1].mean()
@@ -143,14 +143,14 @@ def build_organism(oid, dna: DevDNA, x, y, hd, gen=0, energy=0.65):
     u = np.array([c["u"] for c in cells], dtype=np.float32)
     v = np.array([c["v"] for c in cells], dtype=np.float32)
     W_net = np.zeros((n, n), dtype=np.float32)
-    for e in dev["edges"]:
+    for e in grown["edges"]:
         W_net[e["dst"], e["src"]] = e["weight"]
 
     dists = np.sqrt(rx * rx + ry * ry)
     radius = float(dists.max() + 0.5 * CELL_SCALE) if n > 0 else 0.4
 
     return Organism(
-        oid=oid, dna=dna, x=float(x), y=float(y), hd=float(hd), gen=gen,
+        oid=oid, genome=genome, x=float(x), y=float(y), hd=float(hd), gen=gen,
         energy=float(energy), rx=rx, ry=ry, nx=nx, ny=ny, is_boundary=is_b,
         u=u, v=v, act=np.zeros(n, np.float32), W_net=W_net, radius=radius,
     )
@@ -443,9 +443,9 @@ class EmbodiedWorld:
             self._bind(o)
 
     def _spawn_random(self):
-        dna = random_dna(int(self.rng.integers(0, 2**31 - 1)))
+        genome = random_genome(int(self.rng.integers(0, 2**31 - 1)))
         org = build_organism(
-            self.next_oid, dna,
+            self.next_oid, genome,
             x=self.rng.uniform(4.0, WORLD_SIZE - 4.0),
             y=self.rng.uniform(4.0, WORLD_SIZE - 4.0),
             hd=self.rng.uniform(-math.pi, math.pi),
@@ -495,19 +495,19 @@ class EmbodiedWorld:
             else:
                 survivors.append(org)
 
-        # Period-based endogenous reproduction with DNA mutation, in list order under the cap
+        # Period-based endogenous reproduction with genome mutation, in list order under the cap
         pop = len(survivors)
         newborns = []
         for k in np.flatnonzero(ready):
             if pop >= N_MAX:
                 break
             org = orgs[k]
-            child_dna = mutate_dna(org.dna, seed=int(self.rng.integers(0, 2**31 - 1)))
+            child_genome = mutate_genome(org.genome, seed=int(self.rng.integers(0, 2**31 - 1)))
             ang = float(self.rng.uniform(0.0, 2.0 * math.pi))
             cx = min(max(org.x + math.cos(ang) * (org.radius * 2.2), 2.0), WORLD_SIZE - 2.0)
             cy = min(max(org.y + math.sin(ang) * (org.radius * 2.2), 2.0), WORLD_SIZE - 2.0)
             child = build_organism(
-                self.next_oid, child_dna, cx, cy,
+                self.next_oid, child_genome, cx, cy,
                 hd=float(self.rng.uniform(-math.pi, math.pi)),
                 gen=org.gen + 1, energy=REPRO_COST,
             )

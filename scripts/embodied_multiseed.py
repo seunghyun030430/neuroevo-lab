@@ -3,8 +3,8 @@ population / lineage / phenotype / behaviour snapshots for convergence analysis.
 
 Usage: uv run python scripts/embodied_multiseed.py --seed 0 --ticks 120000 --out results/embodied_10seed
 
-Lineage (founder id) and abiogenesis respawns are tracked by wrapping src.embodied.random_dna /
-mutate_dna. Offspring counts, path length (speed) and turning come from the world itself.
+Lineage (founder id) and abiogenesis respawns are tracked by wrapping src.embodied.random_genome /
+mutate_genome. Offspring counts, path length (speed) and turning come from the world itself.
 """
 import argparse
 import json
@@ -16,31 +16,31 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import src.embodied as E  # noqa: E402
-from src.dev import mutate_dna as _mutate_dna, random_dna as _random_dna  # noqa: E402
+from src.genome import mutate_genome as _mutate_genome, random_genome as _random_genome  # noqa: E402
 
 STATE = {"next_root": 0, "abio": 0}
 
 
-def random_dna_tracked(seed=0):
-    dna = _random_dna(seed)
-    dna.root = STATE["next_root"]
+def random_genome_tracked(seed=0):
+    genome = _random_genome(seed)
+    genome.root = STATE["next_root"]
     STATE["next_root"] += 1
     STATE["abio"] += 1
-    return dna
+    return genome
 
 
-def mutate_dna_tracked(dna, seed=0, p_mut=0.35):
-    child = _mutate_dna(dna, seed=seed, p_mut=p_mut)
-    child.root = dna.root
+def mutate_genome_tracked(genome, seed=0, p_mut=0.35):
+    child = _mutate_genome(genome, seed=seed, p_mut=p_mut)
+    child.root = genome.root
     return child
 
 
-E.random_dna = random_dna_tracked
-E.mutate_dna = mutate_dna_tracked
+E.random_genome = random_genome_tracked
+E.mutate_genome = mutate_genome_tracked
 
 
-def dna_vec(dna):
-    return np.concatenate([dna.W.ravel(), dna.b.ravel()]).astype(float).tolist()
+def genome_vec(genome):
+    return np.concatenate([genome.W.ravel(), genome.b.ravel()]).astype(float).tolist()
 
 
 def body_key(org):
@@ -54,13 +54,14 @@ def org_record(org):
     w = org.W_net
     ticks = max(org.age, 1)
     return dict(
-        oid=org.oid, root=int(org.dna.root), gen=org.gen, age=org.age, energy=round(org.energy, 4),
+        oid=org.oid, root=int(org.genome.root), gen=org.gen, age=org.age, energy=round(org.energy, 4),
         hp=round(org.hp, 4), eaten=org.eaten, n_children=org.n_children,
         n_cells=n, n_boundary=int(org.is_boundary.sum()), radius=round(org.radius, 4),
         n_edges=int((w != 0).sum()), w_pos=float(w[w > 0].sum()), w_neg=float(w[w < 0].sum()),
         mean_act=float(org.act.mean()) if n else 0.0,
         speed=org.odo / ticks, turn=org.turn / ticks,
-        dna=dna_vec(org.dna), sigma=float(org.dna.sigma), body=body_key(org),
+        # JSON key stays "dna" so earlier result files keep the same schema
+        dna=genome_vec(org.genome), sigma=float(org.genome.sigma), body=body_key(org),
     )
 
 

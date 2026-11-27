@@ -1,7 +1,7 @@
 # 시뮬레이션 연산 스택 전략
 
 - 상태: 채택
-- 관련 코드: [src/embodied.py](../../src/embodied.py), [src/dev.py](../../src/dev.py), [viewer/dev.html](../../viewer/dev.html)
+- 관련 코드: [src/embodied.py](../../src/embodied.py), [src/genome.py](../../src/genome.py), [viewer/growth.html](../../viewer/growth.html)
 
 ## 맥락
 
@@ -12,7 +12,7 @@
 
 ## 결정
 
-- **탐색 단계(현재)**: Python + Numba(`@njit`, `float32`, `fastmath`, SoA 배열)로 시뮬레이션 코어를 유지한다. 시각화 프로토타입은 의존성 없는 단일 HTML/Canvas([viewer/dev.html](../../viewer/dev.html))로 분리한다.
+- **탐색 단계(현재)**: Python + Numba(`@njit`, `float32`, `fastmath`, SoA 배열)로 시뮬레이션 코어를 유지한다. 시각화 프로토타입은 의존성 없는 단일 HTML/Canvas([viewer/growth.html](../../viewer/growth.html))로 분리한다.
 - **확장 단계(규칙 확정 후 대규모 · 실시간 60fps 필요 시)**: Rust + `wgpu`(macOS Apple Silicon 네이티브 Metal / WebGPU Compute Shader)로 코어를 이식한다. 필요 시 `PyO3`로 Python 분석 파이프라인과 연결한다.
 
 ## 선행연구 근거
@@ -67,12 +67,12 @@
 - 실행 스크립트 포함 40000틱 실행이 약 7분에서 1분 안쪽으로 줄었다(동시 실행 수가 달라 대략치)
 - 이 맥은 성능 코어 6개와 효율 코어 4개다. 대량 실행은 6개 동시가 낫다
 
-발생 계산(`develop`)도 Numba로 옮겼다([src/dev.py](../../src/dev.py) `_grow_kernel`).
+발생 계산(`develop`)도 Numba로 옮겼다([src/genome.py](../../src/genome.py) `_grow_kernel`).
 
 - 성장 규칙 `W · x + b`는 float64로 순서대로 누적한 뒤 float32로 반올림한다. 이전에는 numpy 행렬곱(BLAS)이었고 누적 순서가 이식 가능하지 않았다
 - `tanh`는 float64(libm)로 계산한 뒤 float32로 반올림한다. numpy의 float32 `tanh`는 libm과 가끔 1 ulp 다르다
 - 그래서 같은 DNA의 몸 모양은 무작위 DNA 3000개 중 1개만 이전과 달랐다. 세포 상태값은 float32 반올림 수준에서 달라진다
-- 컴파일 형태는 Python 참조 구현(`_develop_reference`)과 비트 단위로 같다([tests/test_dev.py](../../tests/test_dev.py))
+- 컴파일 형태는 Python 참조 구현(`_develop_reference`)과 비트 단위로 같다([tests/test_genome.py](../../tests/test_genome.py))
 - 같은 월드 상태에서 비교하면 틱당 약 1.0 ms에서 약 0.65 ms로 줄었다. 이제 틱 커널이 대부분이다
 
 남은 일은 다음과 같다.

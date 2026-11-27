@@ -1,7 +1,7 @@
 # 유전자 조절 네트워크(GRN) 기반 2D 격자 발달 레시피
 
 - 상태: 채택 (최소형 15파라미터로 출발)
-- 관련 코드: [src/dev.py](../../src/dev.py), [viewer/dev.html](../../viewer/dev.html)
+- 관련 코드: [src/genome.py](../../src/genome.py), [viewer/growth.html](../../viewer/growth.html)
 
 ## 맥락
 

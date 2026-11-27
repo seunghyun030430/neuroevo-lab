@@ -12,12 +12,12 @@ import numba as nb
 import numpy as np
 
 GRID_N = 15
-DEV_STEPS = 10
+GROWTH_STEPS = 10
 MAX_CELLS = 40
 
 
 @dataclass
-class DevDNA:
+class Genome:
     """Minimal developmental genome: 15 floats (W: 3x4 = 12, b: 3)."""
     W: np.ndarray        # (3, 4): rows=[grow, u, v], cols=[|gx|, gy, nbr_u, nbr_v]
     b: np.ndarray        # (3,)
@@ -28,24 +28,24 @@ class DevDNA:
         return self.W.size + self.b.size  # 15
 
 
-def random_dna(seed=0):
+def random_genome(seed=0):
     rng = np.random.default_rng(seed)
     W = (rng.standard_normal((3, 4)) * 1.1).astype(np.float32)
     b = (rng.standard_normal(3) * 0.4).astype(np.float32)
-    return DevDNA(W=W, b=b, sigma=0.2)
+    return Genome(W=W, b=b, sigma=0.2)
 
 
-def mutate_dna(dna: DevDNA, seed=0, p_mut=0.35):
+def mutate_genome(genome: Genome, seed=0, p_mut=0.35):
     rng = np.random.default_rng(seed)
-    new_sigma = float(np.clip(dna.sigma * np.exp(0.2 * rng.standard_normal()), 0.02, 0.8))
+    new_sigma = float(np.clip(genome.sigma * np.exp(0.2 * rng.standard_normal()), 0.02, 0.8))
 
     def _mut(arr):
         mask = rng.random(arr.shape) < p_mut
         noise = rng.standard_normal(arr.shape).astype(np.float32) * new_sigma
         return (arr + mask * noise).astype(np.float32)
 
-    W, b = _mut(dna.W), _mut(dna.b)
-    return DevDNA(W=W, b=b, sigma=new_sigma)
+    W, b = _mut(genome.W), _mut(genome.b)
+    return Genome(W=W, b=b, sigma=new_sigma)
 
 
 @nb.njit(cache=True)
@@ -170,10 +170,10 @@ def _grow_kernel(W, b, grid_n, steps, bilateral, max_cells):
     return alive_h, state_h
 
 
-def develop(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=True, max_cells=MAX_CELLS):
-    """Grow a 2D organism from 1 zygote cell using 15 DNA floats."""
-    alive_h, state_h = _grow_kernel(np.ascontiguousarray(dna.W, np.float32),
-                                    np.ascontiguousarray(dna.b, np.float32),
+def develop(genome: Genome, grid_n=GRID_N, steps=GROWTH_STEPS, bilateral=True, max_cells=MAX_CELLS):
+    """Grow a 2D organism from 1 zygote cell using 15 genome floats."""
+    alive_h, state_h = _grow_kernel(np.ascontiguousarray(genome.W, np.float32),
+                                    np.ascontiguousarray(genome.b, np.float32),
                                     grid_n, steps, bool(bilateral), max_cells)
     history = [(alive_h[t], state_h[t]) for t in range(steps + 1)]
     alive, state = alive_h[-1], state_h[-1]
@@ -186,7 +186,7 @@ def develop(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=True, max_cel
     vs = state[coords[:, 0], coords[:, 1], 1].tolist()
     cells = [dict(id=i, x=int(x), y=int(y), u=us[i], v=vs[i]) for i, (y, x) in enumerate(coords.tolist())]
 
-    # Local neighbor wiring: w_ij = u_i * v_j (0 extra DNA params)
+    # Local neighbor wiring: w_ij = u_i * v_j (0 extra genome params)
     edges = []
     for cell in cells:
         i, x, y, ui = cell["id"], cell["x"], cell["y"], cell["u"]
@@ -202,7 +202,7 @@ def develop(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=True, max_cel
     return dict(history=history, cells=cells, edges=edges, grid_n=grid_n)
 
 
-def _develop_reference(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=True, max_cells=MAX_CELLS):
+def _develop_reference(genome: Genome, grid_n=GRID_N, steps=GROWTH_STEPS, bilateral=True, max_cells=MAX_CELLS):
     """Plain-Python form of develop(), kept as the reference the compiled form must match."""
     c = (grid_n - 1) / 2.0
     yy, xx = np.mgrid[0:grid_n, 0:grid_n].astype(np.float32)
@@ -241,7 +241,7 @@ def _develop_reference(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=Tr
                     nv /= n_alive
                 inp = np.array([gx[y, x], gy[y, x], nu, nv], dtype=np.float32)
                 # Explicit float64 accumulation in index order (BLAS order is not portable)
-                out = np.array([sum(float(dna.W[k, j]) * float(inp[j]) for j in range(4)) + float(dna.b[k])
+                out = np.array([sum(float(genome.W[k, j]) * float(inp[j]) for j in range(4)) + float(genome.b[k])
                                 for k in range(3)], dtype=np.float32)
                 grow = float(out[0])
                 uv = np.array([math.tanh(float(o)) for o in out[1:]], dtype=np.float32)
@@ -267,7 +267,7 @@ def _develop_reference(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=Tr
         id_map[y, x] = idx
         cells.append(dict(id=idx, x=int(x), y=int(y), u=float(state[y, x, 0]), v=float(state[y, x, 1])))
 
-    # Local neighbor wiring: w_ij = u_i * v_j (0 extra DNA params)
+    # Local neighbor wiring: w_ij = u_i * v_j (0 extra genome params)
     edges = []
     for cell in cells:
         i, x, y, ui = cell["id"], cell["x"], cell["y"], cell["u"]

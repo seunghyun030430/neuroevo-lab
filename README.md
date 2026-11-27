@@ -11,7 +11,7 @@
 .github/workflows   pytest CI
 docs/               비전 · ADR · 명령
 scripts/            다중 seed 실행 · 수렴 분석
-src/dev.py          15파라미터 발달 레시피(DNA → 세포 몸)
+src/genome.py       15파라미터 유전체와 발생(유전체 → 세포 몸)
 src/embodied.py     체화 2D 생태계(Numba 틱 커널)
 tests/              발달 · 생태계 불변식 테스트
 viewer/             단일 파일 인터랙티브 뷰어

@@ -1,7 +1,7 @@
 # 유전 · 돌연변이 · 다윈 초기화 규칙
 
 - 상태: 채택
-- 관련 코드: [src/dev.py](../../src/dev.py), [src/embodied.py](../../src/embodied.py)
+- 관련 코드: [src/genome.py](../../src/genome.py), [src/embodied.py](../../src/embodied.py)
 
 ## 맥락
 

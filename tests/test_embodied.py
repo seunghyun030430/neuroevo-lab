@@ -1,15 +1,15 @@
-"""Tests for embodied 15-param DNA organisms in the 2D shared world."""
+"""Tests for embodied 15-param-genome organisms in the 2D shared world."""
 import math
 
 import numpy as np
 import pytest
 
-from src.dev import random_dna
+from src.genome import random_genome
 from src.embodied import EmbodiedWorld, N_MAX, N_MIN, build_organism
 
 
 def test_build_organism_has_valid_geometry_and_boundary():
-    org = build_organism(0, random_dna(seed=4), x=10.0, y=10.0, hd=0.0)
+    org = build_organism(0, random_genome(seed=4), x=10.0, y=10.0, hd=0.0)
     assert len(org.u) >= 1
     assert org.is_boundary.any()
     assert org.radius > 0.0
@@ -124,7 +124,7 @@ def test_compiled_tick_matches_numpy_reference_for_one_tick():
 
 
 def test_organism_fields_survive_world_entry_and_exit():
-    org = build_organism(0, random_dna(seed=8), x=30.0, y=40.0, hd=0.5)
+    org = build_organism(0, random_genome(seed=8), x=30.0, y=40.0, hd=0.5)
     org.energy, org.age = 0.9, 77
     w = EmbodiedWorld(seed=1, n_init=0)
     w.orgs = [org]
@@ -144,7 +144,7 @@ def _ready_world(n_ready):
     w.orgs = []
     for i in range(n_ready):
         # 24 per row at 7.5 spacing keeps even N_MAX organisms inside the world
-        org = build_organism(i, random_dna(seed=100 + i), x=8.0 + (i % 24) * 7.5, y=8.0 + (i // 24) * 7.5, hd=0.0)
+        org = build_organism(i, random_genome(seed=100 + i), x=8.0 + (i % 24) * 7.5, y=8.0 + (i // 24) * 7.5, hd=0.0)
         org.age, org.energy, org.repro_cd = MIN_AGE + 10, 1.0, 0
         w.orgs.append(org)
     w.next_oid = n_ready
@@ -169,7 +169,7 @@ def test_old_age_death_at_max_age():
     from src.embodied import MAX_AGE, MIN_AGE
     for age, survives in ((MAX_AGE - 50, True), (MAX_AGE + 50, False)):
         w = EmbodiedWorld(seed=3, n_init=0)
-        org = build_organism(0, random_dna(seed=100), x=50.0, y=50.0, hd=0.0)
+        org = build_organism(0, random_genome(seed=100), x=50.0, y=50.0, hd=0.0)
         org.age, org.energy, org.repro_cd = max(age, MIN_AGE + 10), 1.0, 0
         w.orgs = [org]
         w.next_oid = 1

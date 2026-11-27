@@ -14,7 +14,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from src.dev import random_dna
+from src.genome import random_genome
 from src.embodied import build_organism
 
 PHEN = ["n_cells", "n_boundary", "radius", "n_edges", "w_pos", "w_neg", "speed", "turn", "sigma"]
@@ -63,7 +63,7 @@ def convergence_tick(ts, share=0.95, window=10):
 def random_baseline(n=600):
     rows = []
     for s in range(n):
-        o = build_organism(0, random_dna(10_000 + s), 0, 0, 0)
+        o = build_organism(0, random_genome(10_000 + s), 0, 0, 0)
         w = o.W_net
         rows.append(dict(n_cells=len(o.u), n_boundary=int(o.is_boundary.sum()), radius=o.radius,
                          n_edges=int((w != 0).sum()), w_pos=float(w[w > 0].sum()), w_neg=float(w[w < 0].sum())))
@@ -130,7 +130,7 @@ def main():
         axs[1, 1].plot(ts["tick"], ts["dna_spread"], lw=0.8)
         axs[1, 2].plot(ts["tick"], [np.mean([o["n_cells"] for o in s["orgs"]]) for s in run["snaps"]], lw=0.8)
     for ax, t in zip(axs.flat, ["population", "mean generation", "dominant founder-lineage share",
-                                "cumulative abiogenesis respawns", "DNA spread (mean L2 to centroid)", "mean cell count"]):
+                                "cumulative abiogenesis respawns", "genome spread (mean L2 to centroid)", "mean cell count"]):
         ax.set_title(t); ax.set_xlabel("tick"); ax.grid(alpha=0.3)
     axs[0, 0].legend(fontsize=7, ncol=2)
     fig.tight_layout(); fig.savefig(out / "timeseries.png", dpi=120)
@@ -138,7 +138,7 @@ def main():
     C = np.array(late_centroids)
     D = np.linalg.norm(C[:, None] - C[None], axis=-1)
     spreads = np.array([r["dna_spread_late"] for r in summary["seeds"]])
-    rnd = np.array([np.concatenate([d.W.ravel(), d.b.ravel()]) for d in (random_dna(20_000 + i) for i in range(200))])
+    rnd = np.array([np.concatenate([d.W.ravel(), d.b.ravel()]) for d in (random_genome(20_000 + i) for i in range(200))])
     rnd_pair = float(np.linalg.norm(rnd[:, None] - rnd[None], axis=-1)[np.triu_indices(200, 1)].mean())
     cosm = (C / np.linalg.norm(C, axis=1, keepdims=True)) @ (C / np.linalg.norm(C, axis=1, keepdims=True)).T
     summary["cross_seed"] = dict(
@@ -150,12 +150,12 @@ def main():
     )
     json.dump(summary, open(out / "summary.json", "w"), indent=1)
 
-    # Figure 2: DNA centroids heatmap + body shapes
+    # Figure 2: genome centroids heatmap + body shapes
     names = [f"W{r}{c}" for r in ["g", "u", "v"] for c in ["|x|", "y", "nu", "nv"]] + ["bg", "bu", "bv"]
     fig, axs = plt.subplots(1, 2, figsize=(15, 5), gridspec_kw=dict(width_ratios=[2, 1]))
     im = axs[0].imshow(C, cmap="RdBu_r", vmin=-3, vmax=3, aspect="auto")
     axs[0].set_xticks(range(15), names, rotation=60); axs[0].set_yticks(range(len(C)), [f"seed{r['seed']}" for r in summary["seeds"]])
-    axs[0].set_title("converged DNA centroid per seed (last 25% of run)"); fig.colorbar(im, ax=axs[0])
+    axs[0].set_title("converged genome centroid per seed (last 25% of run)"); fig.colorbar(im, ax=axs[0])
     im2 = axs[1].imshow(cosm, cmap="RdBu_r", vmin=-1, vmax=1)
     axs[1].set_title("cosine similarity between seed centroids"); fig.colorbar(im2, ax=axs[1])
     fig.tight_layout(); fig.savefig(out / "dna_centroids.png", dpi=120)
@@ -172,7 +172,7 @@ def main():
     fig.tight_layout(); fig.savefig(out / "bodies.png", dpi=120)
 
     # Print compact table
-    print(f"random-DNA baseline: " + ", ".join(f"{k}={v[0]:.2f}" for k, v in summary["baseline"].items()))
+    print(f"random-genome baseline: " + ", ".join(f"{k}={v[0]:.2f}" for k, v in summary["baseline"].items()))
     hdr = "seed conv_tick genF gen/1k abio abioL roots pop cells bnd edges w+ w- speed turn eat/1k life kids oldage sigma bodyshare nbodies dom"
     print(hdr)
     for r in summary["seeds"]:
