@@ -18,11 +18,14 @@ BODY_STEPS = 6
 BODY_MAX_CELLS = 20
 CELL_SCALE = 0.28         # world units per body-grid cell
 
-WORLD_SIZE = 64.0
-N_FOOD = 150
+# World is 3x the original 64 per side; food and population counts scale with area (x9)
+# so per-area densities match the 64-world runs.
+WORLD_SIZE = 192.0
+N_FOOD = 1350
 FOOD_REGROW = 70
-N_MAX = 48
-N_MIN = 8
+N_MAX = 432
+N_MIN = 72
+N_INIT = 216
 
 MIN_AGE = 200
 MAX_AGE = 1600
@@ -55,6 +58,8 @@ class Organism:
     act: np.ndarray = field(default_factory=lambda: np.zeros(0, np.float32))
     W_net: np.ndarray = field(default_factory=lambda: np.zeros((0, 0), np.float32))
     radius: float = 0.5
+    # (5, n) float32 rows [rx, ry, nx, ny, is_boundary] for batched food sensing
+    sense_rows: np.ndarray = field(default_factory=lambda: np.zeros((5, 0), np.float32))
 
 
 def build_organism(oid, dna: DevDNA, x, y, hd, gen=0, energy=0.65):
@@ -99,13 +104,14 @@ def build_organism(oid, dna: DevDNA, x, y, hd, gen=0, energy=0.65):
         oid=oid, dna=dna, x=float(x), y=float(y), hd=float(hd), gen=gen,
         energy=float(energy), rx=rx, ry=ry, nx=nx, ny=ny, is_boundary=is_b,
         u=u, v=v, act=np.zeros(n, np.float32), W_net=W_net, radius=radius,
+        sense_rows=np.stack([rx, ry, nx, ny, is_b.astype(np.float32)]).astype(np.float32),
     )
 
 
 class EmbodiedWorld:
     """Shared 2D world where developed organisms sense, swim, eat, die, and reproduce."""
 
-    def __init__(self, seed=0, n_init=24):
+    def __init__(self, seed=0, n_init=N_INIT):
         self.rng = np.random.default_rng(seed)
         self.tick = 0
         self.next_oid = 0
@@ -133,6 +139,61 @@ class EmbodiedWorld:
         self.next_oid += 1
         self.orgs.append(org)
 
+    def _sense_food(self, fx_a, fy_a, sense_r):
+        """Boundary-cell food signals for all organisms, from tick-start state.
+
+        Element-wise the same float32 arithmetic as sensing one organism at a time: each
+        boundary cell gets 1.4 * max over food within sense_r of
+        max(0, align) * max(0, 1 - dist / sense_r); other cells get 0.
+
+        Returns (ext_all, near_food, near_lo, near_hi): ext_all[k, :n_k] is organism k's
+        sensory input, and near_food[near_lo[k]:near_hi[k]] are the snapshot indices
+        (ascending) of food within sense_r of organism k.
+        """
+        orgs = self.orgs
+        n_org = len(orgs)
+        width = max((len(o.u) for o in orgs), default=0)
+        ext_all = np.zeros((n_org, width), dtype=np.float32)
+        if n_org == 0 or len(fx_a) == 0:
+            return ext_all, np.zeros(0, np.intp), [0] * n_org, [0] * n_org
+
+        ox = np.array([o.x for o in orgs], dtype=np.float32)
+        oy = np.array([o.y for o in orgs], dtype=np.float32)
+        ch = np.array([math.cos(o.hd) for o in orgs], dtype=np.float32)
+        sh = np.array([math.sin(o.hd) for o in orgs], dtype=np.float32)
+        dx = fx_a[None, :] - ox[:, None]
+        dy = fy_a[None, :] - oy[:, None]
+        org_i, near_food = np.nonzero(dx * dx + dy * dy < sense_r * sense_r)
+        ks = np.arange(n_org)
+        near_lo = np.searchsorted(org_i, ks, side="left").tolist()
+        near_hi = np.searchsorted(org_i, ks, side="right").tolist()
+        if len(org_i) == 0:
+            return ext_all, near_food, near_lo, near_hi
+
+        # Nearby food in each organism's body frame: forward (+ry) along (ch, sh), right (+rx) along (sh, -ch)
+        n_dx = dx[org_i, near_food]
+        n_dy = dy[org_i, near_food]
+        bf_y = n_dx * ch[org_i] + n_dy * sh[org_i]
+        bf_x = n_dx * sh[org_i] - n_dy * ch[org_i]
+
+        rows = np.zeros((n_org, 5, width), dtype=np.float32)  # rx, ry, nx, ny, is_boundary
+        for k, o in enumerate(orgs):
+            rows[k, :, :len(o.u)] = o.sense_rows
+        rows = rows[org_i]
+        vx = bf_x[:, None] - rows[:, 0]
+        vy = bf_y[:, None] - rows[:, 1]
+        dist = np.sqrt(vx * vx + vy * vy) + 1e-4
+        # Directional cosine with outward boundary normal
+        align = (vx * rows[:, 2] + vy * rows[:, 3]) / dist
+        sig = np.maximum(0.0, align) * np.maximum(0.0, 1.0 - dist / sense_r)
+        sig *= rows[:, 4]  # interior and padding cells sense nothing
+
+        # Pairs are grouped by organism (np.nonzero is row-major): max per group
+        starts = np.flatnonzero(np.r_[True, org_i[1:] != org_i[:-1]])
+        smax = np.maximum.reduceat(sig, starts, axis=0)
+        ext_all[org_i[starts]] = (smax.astype(np.float64) * 1.4).astype(np.float32)
+        return ext_all, near_food, near_lo, near_hi
+
     def step(self):
         self.tick += 1
         alive_f_idx = np.flatnonzero(self.falive)
@@ -146,35 +207,16 @@ class EmbodiedWorld:
         # so the cap holds regardless of where in the list a parent sits.
         pop = len(self.orgs)
 
-        for org in self.orgs:
-            n = len(org.u)
-            ch = math.cos(org.hd)
-            sh = math.sin(org.hd)
+        # Food sensing reads only tick-start positions, headings and the tick-start food
+        # snapshot, so it is computed for every organism at once.
+        ext_all, near_food, near_lo, near_hi = self._sense_food(fx_a, fy_a, sense_r)
 
-            # 1. External sensory input into boundary cells (body frame -> world frame)
-            ext = np.zeros(n, dtype=np.float32)
-            # Nearby food within sense_r of organism center
-            if len(fx_a) > 0:
-                dx_f = fx_a - org.x
-                dy_f = fy_a - org.y
-                d2_f = dx_f * dx_f + dy_f * dy_f
-                near = np.flatnonzero(d2_f < sense_r * sense_r)
-                if len(near) > 0:
-                    # Transform nearby food into body frame: forward (+ry) along (ch, sh), right (+rx) along (sh, -ch)
-                    n_dx = dx_f[near]
-                    n_dy = dy_f[near]
-                    bf_y = n_dx * ch + n_dy * sh      # forward
-                    bf_x = n_dx * sh - n_dy * ch      # right
-                    for i in range(n):
-                        if not org.is_boundary[i]:
-                            continue
-                        vx = bf_x - org.rx[i]
-                        vy = bf_y - org.ry[i]
-                        dist = np.sqrt(vx * vx + vy * vy) + 1e-4
-                        # Directional cosine with outward boundary normal
-                        align = (vx * org.nx[i] + vy * org.ny[i]) / dist
-                        sig = np.maximum(0.0, align) * np.maximum(0.0, 1.0 - dist / sense_r)
-                        ext[i] += float(sig.max()) * 1.4
+        for k, org in enumerate(self.orgs):
+            n = len(org.u)
+            x0, y0 = org.x, org.y
+
+            # 1. External sensory input into boundary cells (see _sense_food)
+            ext = ext_all[k, :n]
 
             # Wall proximity inhibition on boundary cells
             wall_d = min(org.x, WORLD_SIZE - org.x, org.y, WORLD_SIZE - org.y)
@@ -209,13 +251,20 @@ class EmbodiedWorld:
             # 5. Eating on contact if boundary activity > 0
             eat_r2 = (org.radius + 0.65) ** 2
             if len(fx_a) > 0:
-                dx_f = fx_a - org.x
-                dy_f = fy_a - org.y
+                # Food in eating range now lay within sense_r of the tick-start position
+                # whenever the move was short enough (triangle inequality), so only that
+                # ascending-index subset is searched; otherwise fall back to a full scan.
+                if org.radius + 0.65 + math.hypot(org.x - x0, org.y - y0) + 0.01 < sense_r:
+                    cand = near_food[near_lo[k]:near_hi[k]]
+                else:
+                    cand = np.arange(len(fx_a))
+                dx_f = fx_a[cand] - org.x
+                dy_f = fy_a[cand] - org.y
                 hits = np.flatnonzero(dx_f * dx_f + dy_f * dy_f < eat_r2)
                 if len(hits) > 0:
                     b_act = org.act[org.is_boundary]
                     if len(b_act) == 0 or float(b_act.max()) > -0.1:
-                        f_global = int(alive_f_idx[hits[0]])
+                        f_global = int(alive_f_idx[cand[hits[0]]])
                         if self.falive[f_global]:
                             self.falive[f_global] = False
                             self.ftimer[f_global] = FOOD_REGROW
