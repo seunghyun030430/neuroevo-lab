@@ -7,35 +7,32 @@ uv sync                       # Python 3.11 + uv.lock 기준 가상환경 동기
 uv run pytest -q              # 전체 테스트
 ```
 
-## 전체 실험 파이프라인
+## 체화 생태계 실행
+
+seed 하나를 돌리고 1000틱마다 개체 기록, 사망 기록을 `seed<N>.json`으로 저장한다.
 
 ```bash
-scripts/run_all.sh 1000 5     # 전체 구조 × 5 seed × 1000세대 → 평가 → 리포트 → 뷰어
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 40000 --out results/embodied_run
 ```
 
-## 개별 단계
+상수를 한 번만 바꿔 돌릴 때는 `--set NAME=VALUE`를 쓴다(예: `--set N_FOOD=900`).
+
+여러 seed는 성능 코어 수만큼 동시에 돌린다.
 
 ```bash
-uv run python -m pneuro.evolve --arch pyr_hebb --gens 500 --seed 0 --out runs
-uv run python -m pneuro.evaluate --runs runs --out results --worlds 64
-uv run python -m pneuro.report --runs runs --results results
-uv run python -m pneuro.export --runs runs --results results --out viewer/index.html
+seq 0 9 | xargs -P 6 -I{} uv run python scripts/embodied_multiseed.py --seed {} --ticks 40000 --out results/embodied_run
+```
+
+## 수렴 분석
+
+```bash
+uv run python -m scripts.embodied_multiseed_analyze --dir results/embodied_run
+```
+
+## 뷰어
+
+```bash
 uv run python -m http.server 8765 --directory viewer
 ```
 
-## Numba 캐시 초기화
-
-`pneuro/sim.py`가 임포트 시 `constants.py`보다 오래된 캐시를 자동 삭제한다. 강제 초기화가 필요하면 아래를 실행한다.
-
-```bash
-find pneuro -name '*.nb[ic]' -delete
-```
-
-## 에이전트 스킬
-
-Claude Code에서 반복 절차는 스킬로 호출한다.
-
-```text
-/experiment-review results/eval.json
-/add-arch <새 아키텍처 이름>
-```
+뷰어는 별도 JavaScript 구현이다. Python 엔진과 의미론이 다를 수 있다([연산 스택 ADR](adr/compute-stack.md)).

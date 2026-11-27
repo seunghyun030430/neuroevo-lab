@@ -1,11 +1,11 @@
 # 진화 전 오라클 환경 검증 게이트
 
 - 상태: 채택 (검증 통과)
-- 관련 코드: [src/oracle.py](../../src/oracle.py), [src/sim.py](../../src/sim.py), [tests/test_sim.py](../../tests/test_sim.py)
+- 관련 코드: v3 월드용 오라클 구현(`src/oracle.py`, `src/sim.py`, `tests/test_sim.py`)은 정리 전 태그 [`archive/pre-diet`](https://github.com/seunghyun030430/neuroevo-lab/tree/archive/pre-diet)에 있다. 체화 월드용 오라클은 아직 없다
 
 ## 맥락
 
-이전 실험([v3 기록](../experiments/v3.md))에서 어떤 신경망도 생애 내 학습을 진화시키지 못했을 때, 원인이 **환경의 선택압 부족**인지 **신경망 · 진화 알고리즘의 탐색 실패**인지 분리하기 어려웠다.
+이전 실험([v3 기록](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/docs/experiments/v3.md))에서 어떤 신경망도 생애 내 학습을 진화시키지 못했을 때, 원인이 **환경의 선택압 부족**인지 **신경망 · 진화 알고리즘의 탐색 실패**인지 분리하기 어려웠다.
 
 ## 결정
 
@@ -19,7 +19,7 @@
 
 ## 선행연구 및 실증 근거
 
-- **v3 자체 교훈**([v3 기록](../experiments/v3.md)): 환경이 학습에 실제 보상을 주는지 오라클 기준으로 먼저 확인하지 않으면, 수천 세대 진화 실패의 원인을 진단할 수 없다.
+- **v3 자체 교훈**([v3 기록](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/docs/experiments/v3.md)): 환경이 학습에 실제 보상을 주는지 오라클 기준으로 먼저 확인하지 않으면, 수천 세대 진화 실패의 원인을 진단할 수 없다.
 - **10 seed 실증 결과**(`uv run python -m src.oracle --seeds 10 --T 15000`, `flip = 1200`):
   - 속도: `0.353 s / run` (`42,445 ticks/s`)
   - Sympatric: `Oracle` `100.0%` 점유(`52.1 ± 2.7`마리), `Blind` · `Fixed` 전원 도태(`0.0`마리)

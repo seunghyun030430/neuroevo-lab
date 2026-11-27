@@ -1,11 +1,11 @@
 # 다중 개체 기간 생존 내생적 자연선택
 
 - 상태: 채택
-- 관련 코드: [src/constants.py](../../src/constants.py), [src/sim.py](../../src/sim.py)
+- 관련 코드: [src/embodied.py](../../src/embodied.py). 처음 구현한 v3 월드(`src/sim.py`)는 정리 전 태그 [`archive/pre-diet`](https://github.com/seunghyun030430/neuroevo-lab/tree/archive/pre-diet)에 있다
 
 ## 맥락
 
-이전 실험([v3 기록](../experiments/v3.md))은 단일 개체를 500틱 에피소드에서 평가하고, 명시적 적합도 함수(`S_ALIVE/T + 0.5*S_GAIN`)로 sep-CMA-ES를 돌렸다. 이 방식에서는 어떤 뇌 구조도 생애 내 연합 학습을 진화시키지 못했다.
+이전 실험([v3 기록](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/docs/experiments/v3.md))은 단일 개체를 500틱 에피소드에서 평가하고, 명시적 적합도 함수(`S_ALIVE/T + 0.5*S_GAIN`)로 sep-CMA-ES를 돌렸다. 이 방식에서는 어떤 뇌 구조도 생애 내 연합 학습을 진화시키지 못했다.
 
 또한 현실의 생명은 외부 점수판이 아니라 한정된 자원 경쟁과 생존 · 번식 자체로 선택된다.
 

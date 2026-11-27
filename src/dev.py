@@ -5,7 +5,7 @@ Each cell holds only 2 continuous values (u, v) in [-1, 1].
 A single 3x4 linear rule + 3 biases maps [|gx|, gy, nbr_u, nbr_v] -> [grow, u, v].
 Adjacent cells connect with weight w_ij = u_i * v_j (0 extra wiring parameters).
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import math
 
 import numba as nb
@@ -22,10 +22,6 @@ class DevDNA:
     W: np.ndarray        # (3, 4): rows=[grow, u, v], cols=[|gx|, gy, nbr_u, nbr_v]
     b: np.ndarray        # (3,)
     sigma: float = 0.2
-    # Life-history genes (raw, unbounded), outside the 15 developmental params:
-    # [repair investment, damage share passed to offspring]. Read only by the
-    # embodied world's damage-aging mode (src/embodied.py); 0 maps to the midpoint.
-    lh: np.ndarray = field(default_factory=lambda: np.zeros(2, np.float32))
 
     @property
     def n_params(self):
@@ -36,9 +32,7 @@ def random_dna(seed=0):
     rng = np.random.default_rng(seed)
     W = (rng.standard_normal((3, 4)) * 1.1).astype(np.float32)
     b = (rng.standard_normal(3) * 0.4).astype(np.float32)
-    # Drawn after W and b so adding life-history genes left W and b unchanged per seed
-    lh = (rng.standard_normal(2) * 0.5).astype(np.float32)
-    return DevDNA(W=W, b=b, sigma=0.2, lh=lh)
+    return DevDNA(W=W, b=b, sigma=0.2)
 
 
 def mutate_dna(dna: DevDNA, seed=0, p_mut=0.35):
@@ -51,8 +45,7 @@ def mutate_dna(dna: DevDNA, seed=0, p_mut=0.35):
         return (arr + mask * noise).astype(np.float32)
 
     W, b = _mut(dna.W), _mut(dna.b)
-    # Mutated last so W, b and sigma consume the RNG exactly as before life-history genes
-    return DevDNA(W=W, b=b, sigma=new_sigma, lh=_mut(dna.lh))
+    return DevDNA(W=W, b=b, sigma=new_sigma)
 
 
 @nb.njit(cache=True)

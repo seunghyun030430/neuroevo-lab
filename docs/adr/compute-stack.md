@@ -1,7 +1,7 @@
 # 시뮬레이션 연산 스택 전략
 
 - 상태: 채택
-- 관련 코드: [src/sim.py](../../src/sim.py), [src/embodied.py](../../src/embodied.py), [viewer/dev.html](../../viewer/dev.html)
+- 관련 코드: [src/embodied.py](../../src/embodied.py), [src/dev.py](../../src/dev.py), [viewer/dev.html](../../viewer/dev.html)
 
 ## 맥락
 
@@ -23,7 +23,7 @@
 
 ## 단순화와 트레이드오프
 
-- 현재 Numba 단일 스레드 커널([src/sim.py](../../src/sim.py))은 이미 `42,445 ticks/s`(15,000틱 = 0.35초)로, 64개체 이하 최소 조건 탐색에는 충분하다.
+- v3 월드의 Numba 단일 스레드 커널(정리 전 태그의 `src/sim.py`)은 `42,445 ticks/s`(15,000틱 = 0.35초)였다. 64개체 이하 최소 조건 탐색에는 충분했다.
 - 개체 수가 수천 마리 이상으로 늘어나면 현재 $O(N_{\text{agent}} \cdot N_{\text{food}})$ 탐색을 공간 격자(Spatial Hash Grid)로 바꾸고, Apple Silicon GPU를 활용하는 Rust + `wgpu` 이식을 진행한다.
 
 ## 체화 월드 적용

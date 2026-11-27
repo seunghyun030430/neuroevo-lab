@@ -80,9 +80,9 @@ def test_compiled_food_sensing_matches_per_organism_reference():
     assert sensed > 0  # the comparison actually exercised nonzero signals
 
 
-def _act_and_move_reference(org, ext, damage_mode=False):
-    """One organism's nerve net, propulsion, metabolism and damage in plain numpy."""
-    from src.embodied import DMG_COST, DMG_THRUST, REPAIR_COST, WORLD_SIZE, damage_step, repair_rate
+def _act_and_move_reference(org, ext):
+    """One organism's nerve net, propulsion and metabolism in plain numpy."""
+    from src.embodied import WORLD_SIZE
     ext = ext.copy()
     wall_d = min(org.x, WORLD_SIZE - org.x, org.y, WORLD_SIZE - org.y)
     if wall_d < 4.0:
@@ -92,43 +92,33 @@ def _act_and_move_reference(org, ext, damage_mode=False):
     forces = 0.5 * (act + 1.0)
     mass = max(float(len(act)), 1.0)
     thrust = float(forces.sum()) / (mass ** 0.78) * 0.18
-    if damage_mode:
-        thrust *= 1.0 - DMG_THRUST * org.damage
     torque = max(-0.3, min(0.3, float((org.rx * forces).sum()) / (mass ** 0.9) * 0.55))
     hd = (org.hd + torque + math.pi) % (2.0 * math.pi) - math.pi
     margin = org.radius + 0.5
     x = min(max(org.x + math.cos(hd) * thrust, margin), WORLD_SIZE - margin)
     y = min(max(org.y + math.sin(hd) * thrust, margin), WORLD_SIZE - margin)
     cost = 0.0007 + 0.00009 * len(act) + 0.0012 * thrust * thrust
-    damage = org.damage
-    if damage_mode:
-        r = repair_rate(org.dna)
-        cost = cost * (1.0 + DMG_COST * damage) + REPAIR_COST * r
-        damage = damage_step(damage, thrust, r)
-    return act, hd, x, y, org.energy - cost, damage
+    return act, hd, x, y, org.energy - cost
 
 
-@pytest.mark.parametrize("aging", ["cutoff", "damage"])
-def test_compiled_tick_matches_numpy_reference_for_one_tick(aging):
+def test_compiled_tick_matches_numpy_reference_for_one_tick():
     from src.embodied import REPRO_CD
-    w = EmbodiedWorld(seed=9, aging=aging)
+    w = EmbodiedWorld(seed=9)
     for _ in range(300):
         w.step()
     w.falive[:] = False  # no eating, so each organism's tick is independent of the others
     ext_all = w.sense_food()
-    expected = {o.oid: _act_and_move_reference(o, ext_all[k, :len(o.u)], aging == "damage")
-                for k, o in enumerate(w.orgs)}
+    expected = {o.oid: _act_and_move_reference(o, ext_all[k, :len(o.u)]) for k, o in enumerate(w.orgs)}
     w.step()
     checked = 0
     for o in w.orgs:
         if o.oid not in expected or o.energy <= 0.0 or o.repro_cd == REPRO_CD:
             continue
-        act, hd, x, y, energy, damage = expected[o.oid]
+        act, hd, x, y, energy = expected[o.oid]
         assert np.allclose(o.act, act, atol=1e-5)
         assert math.isclose(o.hd, hd, abs_tol=1e-4)
         assert math.isclose(o.x, x, abs_tol=1e-4) and math.isclose(o.y, y, abs_tol=1e-4)
         assert math.isclose(o.energy, energy, abs_tol=1e-6)
-        assert math.isclose(o.damage, damage, abs_tol=1e-6)
         checked += 1
     assert checked > 100
 
@@ -175,113 +165,13 @@ def test_population_cap_holds_when_every_parent_is_ready():
     assert w.total_births == 8
 
 
-def test_unknown_aging_mode_is_rejected():
-    with pytest.raises(ValueError):
-        EmbodiedWorld(seed=0, n_init=0, aging="immortal")
-
-
-def test_damage_settles_under_low_input_and_runs_away_under_high_input():
-    from src.embodied import REPAIR_MAX, damage_step
-    r = REPAIR_MAX / 2
-    d_slow, d_fast = 0.0, 0.0
-    for _ in range(20000):
-        d_slow = damage_step(d_slow, thrust=0.1, r=r)   # input below r / 4: stable equilibrium
-        d_fast = damage_step(d_fast, thrust=0.35, r=r)  # input above r / 4: runaway
-    assert d_slow < 0.3
-    assert damage_step(d_slow, 0.1, r) == pytest.approx(d_slow, abs=1e-9)
-    assert d_fast == 1.0
-
-
-def _one_ready_parent(aging, age):
-    from src.embodied import MIN_AGE
-    w = EmbodiedWorld(seed=3, n_init=0, aging=aging)
-    org = build_organism(0, random_dna(seed=100), x=50.0, y=50.0, hd=0.0)
-    org.age, org.energy, org.repro_cd = max(age, MIN_AGE + 10), 1.0, 0
-    w.orgs = [org]
-    w.next_oid = 1
-    return w, org
-
-
-def test_old_age_death_only_in_cutoff_mode():
-    from src.embodied import MAX_AGE
-    for aging, survives in (("cutoff", False), ("none", True), ("damage", True)):
-        w, org = _one_ready_parent(aging, MAX_AGE + 50)
+def test_old_age_death_at_max_age():
+    from src.embodied import MAX_AGE, MIN_AGE
+    for age, survives in ((MAX_AGE - 50, True), (MAX_AGE + 50, False)):
+        w = EmbodiedWorld(seed=3, n_init=0)
+        org = build_organism(0, random_dna(seed=100), x=50.0, y=50.0, hd=0.0)
+        org.age, org.energy, org.repro_cd = max(age, MIN_AGE + 10), 1.0, 0
+        w.orgs = [org]
+        w.next_oid = 1
         w.step()
-        assert (org in w.orgs) == survives, aging
-
-
-def test_birth_splits_parent_damage_by_inherited_share():
-    from src.embodied import damage_share
-    w, parent = _one_ready_parent("damage", 300)
-    parent.damage = 0.4
-    w.step()
-    child = next(o for o in w.orgs if o.oid != parent.oid and o.gen == 1)
-    q = damage_share(parent.dna)
-    # Split happens after this tick's damage update, so compare the pre-split total
-    total = parent.damage + child.damage
-    assert np.isclose(child.damage, q * total)
-    assert np.isclose(parent.damage, (1.0 - q) * total)
-
-
-def test_life_history_genes_leave_developmental_genes_unchanged():
-    # lh is drawn and mutated after W, b and sigma, so existing seeds keep their bodies
-    from src.dev import mutate_dna
-    rng = np.random.default_rng(12)
-    W = (rng.standard_normal((3, 4)) * 1.1).astype(np.float32)
-    b = (rng.standard_normal(3) * 0.4).astype(np.float32)
-    d = random_dna(seed=12)
-    assert np.array_equal(d.W, W) and np.array_equal(d.b, b)
-    assert d.lh.shape == (2,)
-    child = mutate_dna(d, seed=5)
-    rng = np.random.default_rng(5)
-    sigma = float(np.clip(d.sigma * np.exp(0.2 * rng.standard_normal()), 0.02, 0.8))
-    mask = rng.random(d.W.shape) < 0.35
-    noise = rng.standard_normal(d.W.shape).astype(np.float32) * sigma
-    assert child.sigma == sigma
-    assert np.array_equal(child.W, (d.W + mask * noise).astype(np.float32))
-
-
-def test_inert_life_history_pins_damage_share_at_half():
-    w, parent = _one_ready_parent("damage", 300)
-    w.lh_inert = True
-    parent.dna.lh[1] = 4.0  # would pass ~98% of damage if the gene were active
-    parent.damage = 0.4
-    w.step()
-    child = next(o for o in w.orgs if o.oid != parent.oid)
-    assert np.isclose(child.damage, parent.damage)
-
-
-def test_frozen_life_history_genes_copy_to_child_and_keep_body():
-    w, parent = _one_ready_parent("damage", 300)
-    w.lh_frozen = True
-    parent.dna.lh[:] = (1.7, -2.3)
-    ref, ref_parent = _one_ready_parent("damage", 300)
-    ref_parent.dna.lh[:] = (1.7, -2.3)
-    w.step()
-    ref.step()
-    child = next(o for o in w.orgs if o.oid != parent.oid)
-    ref_child = next(o for o in ref.orgs if o.oid != ref_parent.oid)
-    assert np.array_equal(child.dna.lh, parent.dna.lh)
-    assert child.dna.lh is not parent.dna.lh
-    assert not np.array_equal(ref_child.dna.lh, ref_parent.dna.lh)
-    assert np.array_equal(child.dna.W, ref_child.dna.W)
-
-
-def test_shuffle_permutes_life_history_genes_only_on_interval():
-    w = EmbodiedWorld(seed=4, n_init=40, aging="damage", lh_shuffle=3)
-    for _ in range(2):
-        w.step()
-    body = {o.oid: o.dna.W.copy() for o in w.orgs}
-    genes = {o.oid: o.dna.lh.copy() for o in w.orgs}
-    w.step()  # tick 3: shuffle
-    kept = [o for o in w.orgs if o.oid in genes]
-    assert all(np.array_equal(o.dna.W, body[o.oid]) for o in kept)
-    assert any(not np.array_equal(o.dna.lh, genes[o.oid]) for o in kept)
-    pool = sorted(map(tuple, (o.dna.lh for o in w.orgs)))
-    assert len({id(o.dna.lh) for o in w.orgs}) == len(w.orgs)
-    assert set(map(tuple, (g for oid, g in genes.items() if oid in {o.oid for o in kept}))) <= set(pool)
-
-
-def test_damage_scale_multiplies_input():
-    from src.embodied import damage_step
-    assert np.isclose(damage_step(0.0, 0.2, 0.0, scale=3.0), 3.0 * damage_step(0.0, 0.2, 0.0))
+        assert (org in w.orgs) == survives, age

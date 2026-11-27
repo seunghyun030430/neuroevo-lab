@@ -1,15 +1,13 @@
 [project]
 name = "neuroevo-lab"
-version = "0.3.0"
-description = "Neuroevolution benchmark for biological neuron models in procedural ecosystems"
+version = "0.4.0"
+description = "Embodied 2D ecosystem for the minimal conditions of adaptive intelligence"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
-    "cma>=4.0",
     "matplotlib>=3.8",
     "numba>=0.60",
     "numpy>=1.26,<2.3",
-    "scipy>=1.12",
 ]
 
 [dependency-groups]

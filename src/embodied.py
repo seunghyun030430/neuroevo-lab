@@ -38,30 +38,12 @@ REPRO_TH = 0.85
 REPRO_COST = 0.45
 REPRO_CD = 140
 
-# Aging modes (EmbodiedWorld(aging=...)):
-#   "cutoff": hard death at MAX_AGE (original rule)
-#   "damage": no age limit; death emerges from accumulated damage D in [0, 1]
-#   "none":   no age limit and no damage (control)
-AGING_MODES = ("cutoff", "damage", "none")
-# Damage mode. Per tick: D += DMG_BASE + DMG_ACT * thrust^2 - r * D * (1 - D).
-# Repair slows as damage grows (D * (1 - D)), so input above r / 4 runs away to D = 1
-# while lower input settles at a stable equilibrium (no aging).
-DMG_BASE = 0.0002
-DMG_ACT = 0.012
-REPAIR_MAX = 0.008        # r = REPAIR_MAX * sigmoid(dna.lh[0])
-REPAIR_COST = 0.1         # energy per tick = REPAIR_COST * r
-DMG_COST = 1.0            # upkeep multiplier: (1 + DMG_COST * D)
-DMG_THRUST = 0.5          # thrust multiplier: (1 - DMG_THRUST * D)
-DMG_HAZARD = 0.02         # per-tick death probability = DMG_HAZARD * D^DMG_HAZARD_EXP
-DMG_HAZARD_EXP = 3.0
-
 SENSE_R = 9.0
-AGING_CODE = {"cutoff": 0, "damage": 1, "none": 2}
 
 # Per-tick state that the kernel reads and writes. Stored in world slot arrays while an
 # organism is alive in a world, in the organism itself otherwise.
 # odo / turn: lifetime path length and summed |heading change|; n_children: births so far
-_FLOAT_FIELDS = ("x", "y", "hd", "energy", "hp", "damage", "odo", "turn")
+_FLOAT_FIELDS = ("x", "y", "hd", "energy", "hp", "odo", "turn")
 _INT_FIELDS = ("age", "repro_cd", "eaten", "n_children")
 _HOT_FIELDS = _FLOAT_FIELDS + _INT_FIELDS
 
@@ -88,12 +70,12 @@ class Organism:
 
     def __init__(self, oid, dna: DevDNA, x, y, hd, gen=0, age=0, energy=0.65, hp=1.0,
                  repro_cd=80, eaten=0, rx=None, ry=None, nx=None, ny=None, is_boundary=None,
-                 u=None, v=None, act=None, W_net=None, radius=0.5, damage=0.0):
+                 u=None, v=None, act=None, W_net=None, radius=0.5):
         z = np.zeros(0, np.float32)
         self._w = None
         self._slot = -1
         self._s = dict(x=float(x), y=float(y), hd=float(hd), energy=float(energy), hp=float(hp),
-                       damage=float(damage), odo=0.0, turn=0.0, age=int(age),
+                       odo=0.0, turn=0.0, age=int(age),
                        repro_cd=int(repro_cd), eaten=int(eaten), n_children=0)
         self.oid = oid
         self.dna = dna
@@ -174,27 +156,6 @@ def build_organism(oid, dna: DevDNA, x, y, hd, gen=0, energy=0.65):
     )
 
 
-def _sigmoid(x):
-    return 1.0 / (1.0 + math.exp(-float(x)))
-
-
-def repair_rate(dna: DevDNA):
-    """Per-tick repair capacity r in (0, REPAIR_MAX), from life-history gene lh[0]."""
-    return REPAIR_MAX * _sigmoid(dna.lh[0])
-
-
-def damage_share(dna: DevDNA):
-    """Fraction q in (0, 1) of the parent's damage moved to its offspring at birth (lh[1])."""
-    return _sigmoid(dna.lh[1])
-
-
-def damage_step(d, thrust, r, scale=1.0):
-    """One tick of damage: activity-driven input (times scale) minus repair that weakens as damage grows."""
-    return min(1.0, max(0.0, d + scale * (DMG_BASE + DMG_ACT * thrust * thrust) - r * d * (1.0 - d)))
-
-
-
-
 # ---------------------------------------------------------------------------------------
 # Compiled tick kernel
 # ---------------------------------------------------------------------------------------
@@ -270,11 +231,10 @@ def _sense(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, fx, fy, g, cs, start, idx, 
 
 
 @nb.njit(cache=True)
-def _tick_kernel(order, X, Y, HD, EN, HP, DMG, ODO, TURN, AGE, CD, EATEN, ACT, W, RX, RY, NX, NY, ISB,
-                 NC, RAD, RREP, fx, fy, falive, ftimer, u_death, aging, dmg_scale, world_size,
-                 sense_r, food_regrow, min_age, max_age, repro_th, dmg_base, dmg_act,
-                 repair_cost, dmg_cost, dmg_thrust, dmg_hazard, dmg_hazard_exp, died, ready):
-    """One tick of sensing, nerve net, propulsion, metabolism, damage, eating, health and
+def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX, RY, NX, NY, ISB,
+                 NC, RAD, fx, fy, falive, ftimer, world_size, sense_r, food_regrow, min_age,
+                 max_age, repro_th, died, ready):
+    """One tick of sensing, nerve net, propulsion, metabolism, eating, health and
     death checks, for organisms in slot order `order` (eating contention follows that order).
     Sets died[k] / ready[k] (alive and able to reproduce) per position k."""
     width = ACT.shape[1]
@@ -322,8 +282,6 @@ def _tick_kernel(order, X, Y, HD, EN, HP, DMG, ODO, TURN, AGE, CD, EATEN, ACT, W
                     bmax = new_act[i]
         mass = max(float(n), 1.0)
         thrust = float(fsum) / (mass ** 0.78) * 0.18
-        if aging == 1:
-            thrust *= 1.0 - dmg_thrust * DMG[s]
         torque = float(tsum) / (mass ** 0.9) * 0.55
         torque = max(-0.3, min(0.3, torque))
         hd = (HD[s] + torque + math.pi) % (2.0 * math.pi) - math.pi
@@ -338,14 +296,8 @@ def _tick_kernel(order, X, Y, HD, EN, HP, DMG, ODO, TURN, AGE, CD, EATEN, ACT, W
         Y[s] = y
         ODO[s] += math.hypot(x - x0, y - y0)
 
-        # 4. Metabolism (scales with cell count), damage cost, repair cost and damage update
+        # 4. Metabolism (scales with cell count and speed)
         cost = 0.0007 + 0.00009 * n + 0.0012 * thrust * thrust
-        if aging == 1:
-            d = DMG[s]
-            r = RREP[s]
-            cost = cost * (1.0 + dmg_cost * d) + repair_cost * r
-            DMG[s] = min(1.0, max(0.0, d + dmg_scale * (dmg_base + dmg_act * thrust * thrust)
-                                  - r * d * (1.0 - d)))
         energy = EN[s] - cost
 
         # 5. Eating on contact (lowest-index food still uneaten) if boundary activity > -0.1
@@ -384,11 +336,7 @@ def _tick_kernel(order, X, Y, HD, EN, HP, DMG, ODO, TURN, AGE, CD, EATEN, ACT, W
         AGE[s] += 1
         if CD[s] > 0:
             CD[s] -= 1
-        dead = hp <= 0.0
-        if aging == 1:
-            dead = dead or u_death[k] < dmg_hazard * DMG[s] ** dmg_hazard_exp
-        elif aging == 0:
-            dead = dead or AGE[s] >= max_age
+        dead = hp <= 0.0 or AGE[s] >= max_age
         died[k] = dead
         ready[k] = (not dead) and AGE[s] >= min_age and energy >= repro_th and CD[s] <= 0
 
@@ -401,23 +349,7 @@ class EmbodiedWorld:
     reproduce give birth in list order while the population is below N_MAX.
     """
 
-    def __init__(self, seed=0, n_init=N_INIT, aging="cutoff", dmg_scale=1.0, lh_inert=False,
-                 lh_frozen=False, lh_shuffle=0):
-        """aging: see AGING_MODES. Damage mode only: dmg_scale multiplies damage input
-        (stress level); lh_inert pins repair and damage share to their midpoints while the
-        life-history genes still mutate, as a drift control for those genes. lh_frozen
-        copies life-history genes unmutated to children (competition assays). lh_shuffle > 0
-        randomly permutes life-history genes among all living organisms every lh_shuffle
-        ticks (own RNG), which breaks their linkage to body lineages while each gene copy
-        still spreads only through its carriers' births."""
-        if aging not in AGING_MODES:
-            raise ValueError(f"aging must be one of {AGING_MODES}, got {aging!r}")
-        self.aging = aging
-        self.dmg_scale = float(dmg_scale)
-        self.lh_inert = bool(lh_inert)
-        self.lh_frozen = bool(lh_frozen)
-        self.lh_shuffle = int(lh_shuffle)
-        self.lh_rng = np.random.default_rng([seed, 7])
+    def __init__(self, seed=0, n_init=N_INIT):
         self.rng = np.random.default_rng(seed)
         self.tick = 0
         self.next_oid = 0
@@ -454,7 +386,6 @@ class EmbodiedWorld:
         self._isb = np.zeros((cap, w), np.bool_)
         self._nc = np.zeros(cap, np.int64)
         self._rad = np.zeros(cap, np.float64)
-        self._rrep = np.zeros(cap, np.float64)
         self._owner = [None] * cap
         self._free = list(range(cap - 1, -1, -1))
 
@@ -544,26 +475,15 @@ class EmbodiedWorld:
         orgs = self.orgs
         n_org = len(orgs)
         order = np.array([o._slot for o in orgs], np.int64)
-        aging = AGING_CODE[self.aging]
-        if aging == 1:
-            if self.lh_inert:
-                self._rrep[order] = REPAIR_MAX * 0.5
-            elif n_org:
-                lh0 = np.array([o.dna.lh[0] for o in orgs], np.float64)
-                self._rrep[order] = REPAIR_MAX / (1.0 + np.exp(-lh0))
-            u_death = self.rng.random(n_org)
-        else:
-            u_death = np.zeros(n_org)
         died = np.zeros(n_org, np.bool_)
         ready = np.zeros(n_org, np.bool_)
         b = self._buf
-        _tick_kernel(order, b["x"], b["y"], b["hd"], b["energy"], b["hp"], b["damage"], b["odo"],
+        _tick_kernel(order, b["x"], b["y"], b["hd"], b["energy"], b["hp"], b["odo"],
                      b["turn"], b["age"],
                      b["repro_cd"], b["eaten"], self._act, self._W, self._rx, self._ry, self._nx,
-                     self._ny, self._isb, self._nc, self._rad, self._rrep, self.fx, self.fy,
-                     self.falive, self.ftimer, u_death, aging, self.dmg_scale, WORLD_SIZE,
-                     SENSE_R, FOOD_REGROW, MIN_AGE, MAX_AGE, REPRO_TH, DMG_BASE, DMG_ACT,
-                     REPAIR_COST, DMG_COST, DMG_THRUST, DMG_HAZARD, DMG_HAZARD_EXP, died, ready)
+                     self._ny, self._isb, self._nc, self._rad, self.fx, self.fy,
+                     self.falive, self.ftimer, WORLD_SIZE, SENSE_R, FOOD_REGROW, MIN_AGE,
+                     MAX_AGE, REPRO_TH, died, ready)
 
         survivors = []
         self.last_deaths = []
@@ -583,8 +503,6 @@ class EmbodiedWorld:
                 break
             org = orgs[k]
             child_dna = mutate_dna(org.dna, seed=int(self.rng.integers(0, 2**31 - 1)))
-            if self.lh_frozen:
-                child_dna.lh = org.dna.lh.copy()
             ang = float(self.rng.uniform(0.0, 2.0 * math.pi))
             cx = min(max(org.x + math.cos(ang) * (org.radius * 2.2), 2.0), WORLD_SIZE - 2.0)
             cy = min(max(org.y + math.sin(ang) * (org.radius * 2.2), 2.0), WORLD_SIZE - 2.0)
@@ -595,11 +513,6 @@ class EmbodiedWorld:
             )
             self.next_oid += 1
             org.energy -= REPRO_COST
-            if aging == 1:
-                q = 0.5 if self.lh_inert else damage_share(org.dna)
-                d = org.damage
-                child.damage = q * d
-                org.damage = (1.0 - q) * d
             org.repro_cd = REPRO_CD
             org.n_children += 1
             self.total_births += 1
@@ -612,11 +525,6 @@ class EmbodiedWorld:
         # Gentle abiogenesis guard so sandbox never stays permanently empty
         while len(self.orgs) < N_MIN:
             self._spawn_random()
-
-        if self.lh_shuffle > 0 and self.tick % self.lh_shuffle == 0:
-            genes = [o.dna.lh for o in self.orgs]
-            for o, i in zip(self.orgs, self.lh_rng.permutation(len(genes))):
-                o.dna.lh = genes[i]
 
         # Food regrowth
         dead_f = np.flatnonzero(~self.falive)

@@ -1,7 +1,8 @@
 # 노화: 고정 수명 대신 손상 누적 · 수리 · 손상 분배
 
-- 상태: 1차 종결. `"damage"` 모드는 선택 조건으로 유지하고 기본값은 `"cutoff"`로 둔다
-- 관련 코드: [src/embodied.py](../../src/embodied.py) (`AGING_MODES`, `damage_step`, `repair_rate`, `damage_share`), [src/dev.py](../../src/dev.py) (`DevDNA.lh`)
+- 상태: 종결. 코드는 제거했다. 고정 수명(`MAX_AGE`)만 남긴다
+- 재현: 정리 전 태그 [`archive/pre-diet`](https://github.com/seunghyun030430/neuroevo-lab/tree/archive/pre-diet)의 코드와 스크립트
+- 관련 코드(태그): `src/embodied.py` (`AGING_MODES`, `damage_step`, `repair_rate`, `damage_share`), `src/dev.py` (`DevDNA.lh`)
 - 관련 결정: [내생적 자연선택](endogenous-natural-selection.md)
 
 ## 맥락
@@ -34,7 +35,7 @@ cap 수정 후 수렴한 seed에서는 사망의 대부분이 이 규칙에서 �
 - 생애 유전자 두 개는 15개 발달 파라미터 밖에 둔다. 돌연변이는 같은 자기적응 `sigma`로 함께 받는다.
 - `lh`는 `W` · `b` · `sigma` 다음에 생성하고 변이시킨다. 그래서 기존 seed의 몸과 계통이 바뀌지 않는다.
 
-상수 값은 [src/embodied.py](../../src/embodied.py)가 기준이다.
+상수 값은 태그 시점의 `src/embodied.py`가 기준이다.
 
 ## 선행연구 근거
 
@@ -55,7 +56,7 @@ cap 수정 후 수렴한 seed에서는 사망의 대부분이 이 규칙에서 �
 ## 1차 결과: 손상 압력 비교
 
 - 조건: 손상 유입 배율(`dmg_scale`) 3단계 × 유전자 작동 · 고정(`lh_inert`) 대조 × seed 10개
-- 실행 · 분석: [scripts/embodied_multiseed.py](../../scripts/embodied_multiseed.py), [scripts/embodied_aging_analyze.py](../../scripts/embodied_aging_analyze.py)
+- 실행 · 분석: [scripts/embodied_multiseed.py](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/scripts/embodied_multiseed.py), [scripts/embodied_aging_analyze.py](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/scripts/embodied_aging_analyze.py)
 - 수치 원자료: `results/embodied_aging_stress/summary.json` (생성물, git 미추적)
 
 나이에 따른 사망률 상승은 나타났다.
@@ -94,7 +95,7 @@ cap 수정 후 수렴한 seed에서는 사망의 대부분이 이 규칙에서 �
 - 생애 유전자는 돌연변이 없이 물려준다(`lh_frozen`). 몸은 계속 진화한다
 - 대조: 중립 표지(원시값 `1e-3` 차이), 분배 낮음 · 높음, 수리 낮음 · 높음 × seed 10개
 - 지표: `logit(A 비율)`의 기울기를 선택 계수로 쓰고, 중립 표지와 Welch t로 비교한다
-- 실행 · 분석: [scripts/embodied_aging_compete.py](../../scripts/embodied_aging_compete.py), [scripts/embodied_aging_compete_analyze.py](../../scripts/embodied_aging_compete_analyze.py)
+- 실행 · 분석: [scripts/embodied_aging_compete.py](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/scripts/embodied_aging_compete.py), [scripts/embodied_aging_compete_analyze.py](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/scripts/embodied_aging_compete_analyze.py)
 - 수치 원자료: `results/embodied_aging_compete/summary.json` (생성물, git 미추적)
 
 손상 압력 1배에서는 두 유전자가 중립이 아니었다.
@@ -145,7 +146,7 @@ cap 수정 후 수렴한 seed에서는 사망의 대부분이 이 규칙에서 �
 
 ## 5차: 메커니즘 분석
 
-- 분석: [scripts/embodied_aging_mechanism.py](../../scripts/embodied_aging_mechanism.py)
+- 분석: [scripts/embodied_aging_mechanism.py](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/scripts/embodied_aging_mechanism.py)
 - 수치 원자료: `results/embodied_aging_draft/mechanism.json` (생성물, git 미추적)
 
 손상 압력 1배 연결 조건에서 다음을 확인했다.
@@ -176,7 +177,7 @@ cap 수정 후 수렴한 seed에서는 사망의 대부분이 이 규칙에서 �
 
 노화 축은 여기서 1차 종결한다.
 
-- 기본값은 `"cutoff"`로 유지한다. `"damage"` 모드는 선택 조건으로 남긴다
+- 기본값 `"cutoff"`만 남기고 손상 모드와 생애 유전자 코드는 제거했다(정리 전 태그에서 재현)
 - 노화를 다시 열 때 첫 실험은 대등 분열(부모와 자식이 에너지를 반씩 나눔)이다. 번식 가치 설명이 맞다면 부모가 손상을 떠안는 분배의 불리함이 사라져야 한다
 - 그다음 후보는 외부 사망률 경사(Biba et al. 예측)와 손상이 번식을 늦추는 조건(Vedel et al. 예측)이다
 
