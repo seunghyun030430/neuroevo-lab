@@ -6,7 +6,9 @@ A single 3x4 linear rule + 3 biases maps [|gx|, gy, nbr_u, nbr_v] -> [grow, u, v
 Adjacent cells connect with weight w_ij = u_i * v_j (0 extra wiring parameters).
 """
 from dataclasses import dataclass, field
+import math
 
+import numba as nb
 import numpy as np
 
 GRID_N = 15
@@ -53,8 +55,162 @@ def mutate_dna(dna: DevDNA, seed=0, p_mut=0.35):
     return DevDNA(W=W, b=b, sigma=new_sigma, lh=_mut(dna.lh))
 
 
+@nb.njit(cache=True)
+def _cand_before(a_grow, a_dx, a_y, a_x, b_grow, b_dx, b_y, b_x):
+    """Sort order of growth candidates: higher grow, then nearer the midline, then y, then x."""
+    if a_grow != b_grow:
+        return a_grow > b_grow
+    if a_dx != b_dx:
+        return a_dx < b_dx
+    if a_y != b_y:
+        return a_y < b_y
+    return a_x < b_x
+
+
+@nb.njit(cache=True)
+def _grow_kernel(W, b, grid_n, steps, bilateral, max_cells):
+    """Compiled growth loop of develop(): alive / state grids for steps 0..steps.
+
+    Same arithmetic as _develop_reference: neighbour means accumulate and divide in float32
+    (the reference adds float32 values to a Python 0.0, which stays float32); the linear rule W @ inp + b accumulates in float64 in index
+    order and is rounded to float32; tanh runs in float64 (libm, portable) and is rounded to
+    float32 (numpy's own float32 tanh differs from libm's by an ulp at times)."""
+    c = (grid_n - 1) / 2.0
+    c32 = np.float32(c)
+    gx = np.empty((grid_n, grid_n), np.float32)
+    gy = np.empty((grid_n, grid_n), np.float32)
+    for y in range(grid_n):
+        for x in range(grid_n):
+            vx = (np.float32(x) - c32) / c32
+            gx[y, x] = abs(vx) if bilateral else vx
+            gy[y, x] = (np.float32(y) - c32) / c32
+    alive_h = np.zeros((steps + 1, grid_n, grid_n), np.bool_)
+    state_h = np.zeros((steps + 1, grid_n, grid_n, 2), np.float32)
+    mid = grid_n // 2
+    alive_h[0, mid, mid] = True
+    dys = (-1, 1, 0, 0)
+    dxs = (0, 0, -1, 1)
+    n_cells = grid_n * grid_n
+    c_grow = np.empty(n_cells, np.float64)
+    c_y = np.empty(n_cells, np.int64)
+    c_x = np.empty(n_cells, np.int64)
+    c_u = np.empty(n_cells, np.float32)
+    c_v = np.empty(n_cells, np.float32)
+    c_alive = np.empty(n_cells, np.bool_)
+    perm = np.empty(n_cells, np.int64)
+    inp = np.empty(4, np.float32)
+    for t in range(steps):
+        alive = alive_h[t]
+        state = state_h[t]
+        new_alive = alive_h[t + 1]
+        new_state = state_h[t + 1]
+        new_alive[:, :] = alive
+        new_state[:, :, :] = state
+        alive_count = 0
+        for y in range(grid_n):
+            for x in range(grid_n):
+                if alive[y, x]:
+                    alive_count += 1
+        nc = 0
+        for y in range(grid_n):
+            for x in range(grid_n):
+                n_alive = 0
+                nu = np.float32(0.0)
+                nv = np.float32(0.0)
+                for k in range(4):
+                    ny = y + dys[k]
+                    nx = x + dxs[k]
+                    if 0 <= ny < grid_n and 0 <= nx < grid_n and alive[ny, nx]:
+                        n_alive += 1
+                        nu += state[ny, nx, 0]
+                        nv += state[ny, nx, 1]
+                if not alive[y, x] and n_alive == 0:
+                    continue
+                if n_alive > 0:
+                    nu /= np.float32(n_alive)
+                    nv /= np.float32(n_alive)
+                inp[0] = gx[y, x]
+                inp[1] = gy[y, x]
+                inp[2] = nu
+                inp[3] = nv
+                o0 = 0.0
+                o1 = 0.0
+                o2 = 0.0
+                for j in range(4):
+                    o0 += np.float64(W[0, j]) * np.float64(inp[j])
+                    o1 += np.float64(W[1, j]) * np.float64(inp[j])
+                    o2 += np.float64(W[2, j]) * np.float64(inp[j])
+                c_grow[nc] = np.float64(np.float32(o0 + np.float64(b[0])))
+                c_u[nc] = np.float32(math.tanh(np.float64(np.float32(o1 + np.float64(b[1])))))
+                c_v[nc] = np.float32(math.tanh(np.float64(np.float32(o2 + np.float64(b[2])))))
+                c_y[nc] = y
+                c_x[nc] = x
+                c_alive[nc] = alive[y, x]
+                nc += 1
+        # Insertion sort of candidate indices (at most grid_n^2 of them)
+        for i in range(nc):
+            perm[i] = i
+        for i in range(1, nc):
+            p = perm[i]
+            j = i - 1
+            while j >= 0:
+                q = perm[j]
+                if _cand_before(c_grow[p], abs(c_x[p] - mid), c_y[p], c_x[p],
+                                c_grow[q], abs(c_x[q] - mid), c_y[q], c_x[q]):
+                    perm[j + 1] = q
+                    j -= 1
+                else:
+                    break
+            perm[j + 1] = p
+        for i in range(nc):
+            p = perm[i]
+            y = c_y[p]
+            x = c_x[p]
+            if c_alive[p]:
+                new_state[y, x, 0] = c_u[p]
+                new_state[y, x, 1] = c_v[p]
+            elif c_grow[p] > 0.0 and alive_count < max_cells:
+                new_alive[y, x] = True
+                new_state[y, x, 0] = c_u[p]
+                new_state[y, x, 1] = c_v[p]
+                alive_count += 1
+    return alive_h, state_h
+
+
 def develop(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=True, max_cells=MAX_CELLS):
     """Grow a 2D organism from 1 zygote cell using 15 DNA floats."""
+    alive_h, state_h = _grow_kernel(np.ascontiguousarray(dna.W, np.float32),
+                                    np.ascontiguousarray(dna.b, np.float32),
+                                    grid_n, steps, bool(bilateral), max_cells)
+    history = [(alive_h[t], state_h[t]) for t in range(steps + 1)]
+    alive, state = alive_h[-1], state_h[-1]
+    nbrs = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+    coords = np.argwhere(alive)
+    id_map = np.full((grid_n, grid_n), -1, dtype=np.int32)
+    id_map[coords[:, 0], coords[:, 1]] = np.arange(len(coords), dtype=np.int32)
+    us = state[coords[:, 0], coords[:, 1], 0].tolist()
+    vs = state[coords[:, 0], coords[:, 1], 1].tolist()
+    cells = [dict(id=i, x=int(x), y=int(y), u=us[i], v=vs[i]) for i, (y, x) in enumerate(coords.tolist())]
+
+    # Local neighbor wiring: w_ij = u_i * v_j (0 extra DNA params)
+    edges = []
+    for cell in cells:
+        i, x, y, ui = cell["id"], cell["x"], cell["y"], cell["u"]
+        for dy, dx in nbrs:
+            ny, nx = y + dy, x + dx
+            if 0 <= ny < grid_n and 0 <= nx < grid_n:
+                j = int(id_map[ny, nx])
+                if j >= 0:
+                    w = ui * vs[j]
+                    if abs(w) > 0.05:
+                        edges.append(dict(src=i, dst=j, weight=float(w)))
+
+    return dict(history=history, cells=cells, edges=edges, grid_n=grid_n)
+
+
+def _develop_reference(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=True, max_cells=MAX_CELLS):
+    """Plain-Python form of develop(), kept as the reference the compiled form must match."""
     c = (grid_n - 1) / 2.0
     yy, xx = np.mgrid[0:grid_n, 0:grid_n].astype(np.float32)
     gx = np.abs((xx - c) / c) if bilateral else (xx - c) / c
@@ -91,9 +247,11 @@ def develop(dna: DevDNA, grid_n=GRID_N, steps=DEV_STEPS, bilateral=True, max_cel
                     nu /= n_alive
                     nv /= n_alive
                 inp = np.array([gx[y, x], gy[y, x], nu, nv], dtype=np.float32)
-                out = dna.W @ inp + dna.b
+                # Explicit float64 accumulation in index order (BLAS order is not portable)
+                out = np.array([sum(float(dna.W[k, j]) * float(inp[j]) for j in range(4)) + float(dna.b[k])
+                                for k in range(3)], dtype=np.float32)
                 grow = float(out[0])
-                uv = np.tanh(out[1:])
+                uv = np.array([math.tanh(float(o)) for o in out[1:]], dtype=np.float32)
                 cands.append((grow, y, x, uv, bool(alive[y, x])))
 
         cands.sort(key=lambda item: (-item[0], abs(item[2] - mid), item[1], item[2]))

@@ -36,3 +36,16 @@ def test_mutation_preserves_size():
     d1 = mutate_dna(d0, seed=99)
     assert d1.n_params == d0.n_params == 15
     assert not np.array_equal(d0.W, d1.W)
+
+
+def test_compiled_develop_matches_python_reference_exactly():
+    from src.dev import _develop_reference, mutate_dna
+    for s in range(200):
+        dna = random_dna(seed=s)
+        if s % 2:
+            dna = mutate_dna(dna, seed=s + 1)
+        for kw in (dict(grid_n=9, steps=6, bilateral=True, max_cells=20), dict(bilateral=False)):
+            a, r = develop(dna, **kw), _develop_reference(dna, **kw)
+            assert a["cells"] == r["cells"] and a["edges"] == r["edges"]
+            for (al, st), (al_r, st_r) in zip(a["history"], r["history"]):
+                assert np.array_equal(al, al_r) and np.array_equal(st, st_r)
