@@ -2,6 +2,7 @@
 import math
 
 import numpy as np
+import pytest
 
 from src.dev import random_dna
 from src.embodied import EmbodiedWorld, N_MAX, N_MIN, build_organism
@@ -107,3 +108,83 @@ def test_population_cap_holds_when_every_parent_is_ready():
     assert len(w.orgs) == N_MAX
     assert w.total_births == 8
 
+
+def test_unknown_aging_mode_is_rejected():
+    with pytest.raises(ValueError):
+        EmbodiedWorld(seed=0, n_init=0, aging="immortal")
+
+
+def test_damage_settles_under_low_input_and_runs_away_under_high_input():
+    from src.embodied import REPAIR_MAX, damage_step
+    r = REPAIR_MAX / 2
+    d_slow, d_fast = 0.0, 0.0
+    for _ in range(20000):
+        d_slow = damage_step(d_slow, thrust=0.1, r=r)   # input below r / 4: stable equilibrium
+        d_fast = damage_step(d_fast, thrust=0.35, r=r)  # input above r / 4: runaway
+    assert d_slow < 0.3
+    assert damage_step(d_slow, 0.1, r) == pytest.approx(d_slow, abs=1e-9)
+    assert d_fast == 1.0
+
+
+def _one_ready_parent(aging, age):
+    from src.embodied import MIN_AGE
+    w = EmbodiedWorld(seed=3, n_init=0, aging=aging)
+    org = build_organism(0, random_dna(seed=100), x=50.0, y=50.0, hd=0.0)
+    org.age, org.energy, org.repro_cd = max(age, MIN_AGE + 10), 1.0, 0
+    w.orgs = [org]
+    w.next_oid = 1
+    return w, org
+
+
+def test_old_age_death_only_in_cutoff_mode():
+    from src.embodied import MAX_AGE
+    for aging, survives in (("cutoff", False), ("none", True), ("damage", True)):
+        w, org = _one_ready_parent(aging, MAX_AGE + 50)
+        w.step()
+        assert (org in w.orgs) == survives, aging
+
+
+def test_birth_splits_parent_damage_by_inherited_share():
+    from src.embodied import damage_share
+    w, parent = _one_ready_parent("damage", 300)
+    parent.damage = 0.4
+    w.step()
+    child = next(o for o in w.orgs if o.oid != parent.oid and o.gen == 1)
+    q = damage_share(parent.dna)
+    # Split happens after this tick's damage update, so compare the pre-split total
+    total = parent.damage + child.damage
+    assert np.isclose(child.damage, q * total)
+    assert np.isclose(parent.damage, (1.0 - q) * total)
+
+
+def test_life_history_genes_leave_developmental_genes_unchanged():
+    # lh is drawn and mutated after W, b and sigma, so existing seeds keep their bodies
+    from src.dev import mutate_dna
+    rng = np.random.default_rng(12)
+    W = (rng.standard_normal((3, 4)) * 1.1).astype(np.float32)
+    b = (rng.standard_normal(3) * 0.4).astype(np.float32)
+    d = random_dna(seed=12)
+    assert np.array_equal(d.W, W) and np.array_equal(d.b, b)
+    assert d.lh.shape == (2,)
+    child = mutate_dna(d, seed=5)
+    rng = np.random.default_rng(5)
+    sigma = float(np.clip(d.sigma * np.exp(0.2 * rng.standard_normal()), 0.02, 0.8))
+    mask = rng.random(d.W.shape) < 0.35
+    noise = rng.standard_normal(d.W.shape).astype(np.float32) * sigma
+    assert child.sigma == sigma
+    assert np.array_equal(child.W, (d.W + mask * noise).astype(np.float32))
+
+
+def test_inert_life_history_pins_damage_share_at_half():
+    w, parent = _one_ready_parent("damage", 300)
+    w.lh_inert = True
+    parent.dna.lh[1] = 4.0  # would pass ~98% of damage if the gene were active
+    parent.damage = 0.4
+    w.step()
+    child = next(o for o in w.orgs if o.oid != parent.oid)
+    assert np.isclose(child.damage, parent.damage)
+
+
+def test_damage_scale_multiplies_input():
+    from src.embodied import damage_step
+    assert np.isclose(damage_step(0.0, 0.2, 0.0, scale=3.0), 3.0 * damage_step(0.0, 0.2, 0.0))

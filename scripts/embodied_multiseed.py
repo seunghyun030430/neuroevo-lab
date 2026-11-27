@@ -64,6 +64,9 @@ def org_record(org, mv):
         mean_act=float(org.act.mean()) if n else 0.0,
         speed=(m["dist"] / ticks) if m else 0.0, turn=(m["turn"] / ticks) if m else 0.0,
         dna=dna_vec(org.dna), sigma=float(org.dna.sigma), body=body_key(org),
+        # Gene values (sigmoid of lh), recorded even when the world pins them (lh_inert)
+        damage=round(float(org.damage), 4), repair=E.repair_rate(org.dna) / E.REPAIR_MAX,
+        share=E.damage_share(org.dna),
     )
 
 
@@ -73,11 +76,21 @@ def main():
     ap.add_argument("--ticks", type=int, default=120000)
     ap.add_argument("--snap", type=int, default=1000)
     ap.add_argument("--out", default="results/embodied_10seed")
+    ap.add_argument("--aging", default="cutoff", choices=E.AGING_MODES)
+    ap.add_argument("--dmg-scale", type=float, default=1.0, help="damage-mode stress: multiplies damage input")
+    ap.add_argument("--lh-inert", action="store_true", help="damage mode: pin repair/share, genes drift only")
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
+                    help="override a numeric src.embodied constant for this run (repeatable)")
     a = ap.parse_args()
+    for kv in a.set:
+        name, val = kv.split("=", 1)
+        if not hasattr(E, name):
+            raise SystemExit(f"unknown constant {name}")
+        setattr(E, name, type(getattr(E, name))(val))
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    w = E.EmbodiedWorld(seed=a.seed)
+    w = E.EmbodiedWorld(seed=a.seed, aging=a.aging, dmg_scale=a.dmg_scale, lh_inert=a.lh_inert)
     STATE["abio"] = 0  # initial founders are not respawns
     n_init = len(w.orgs)
 
@@ -102,7 +115,12 @@ def main():
             o = prev[oid][3]
             rec = org_record(o, mv)
             rec["tick"] = t
-            rec["cause"] = "old_age" if o.age >= E.MAX_AGE else "starvation"
+            if o.hp <= 0.0:
+                rec["cause"] = "starvation"
+            elif a.aging == "cutoff" and o.age >= E.MAX_AGE:
+                rec["cause"] = "old_age"
+            else:
+                rec["cause"] = "damage"  # damage-mode hazard draw
             rec.pop("body"); rec.pop("dna")
             deaths.append(rec)
             mv.pop(oid, None)
@@ -115,9 +133,11 @@ def main():
                 print(f"seed {a.seed} t={t} pop={len(w.orgs)} gen_max={max(gens)} births={w.total_births} "
                       f"abio={STATE['abio']} {time.time() - t0:.0f}s", flush=True)
 
-    meta = dict(seed=a.seed, ticks=a.ticks, snap=a.snap, n_init=n_init, wall_s=time.time() - t0,
+    meta = dict(seed=a.seed, aging=a.aging, dmg_scale=a.dmg_scale, lh_inert=a.lh_inert, ticks=a.ticks, snap=a.snap, n_init=n_init, wall_s=time.time() - t0,
                 constants={k: getattr(E, k) for k in ["WORLD_SIZE", "N_FOOD", "FOOD_REGROW", "N_MAX", "N_MIN", "MIN_AGE",
-                                                       "MAX_AGE", "REPRO_TH", "REPRO_COST", "REPRO_CD"]})
+                                                       "MAX_AGE", "REPRO_TH", "REPRO_COST", "REPRO_CD", "DMG_BASE",
+                                                       "DMG_ACT", "REPAIR_MAX", "REPAIR_COST", "DMG_COST",
+                                                       "DMG_THRUST", "DMG_HAZARD", "DMG_HAZARD_EXP"]})
     with open(out / f"seed{a.seed}.json", "w") as f:
         json.dump(dict(meta=meta, snaps=snaps, deaths=deaths), f)
     print(f"seed {a.seed} done {meta['wall_s']:.0f}s", flush=True)

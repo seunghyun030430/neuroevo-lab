@@ -9,3 +9,4 @@
 | [유전과 돌연변이](heredity-and-mutation.md) | 무성 복제 기본 · 자기적응 돌연변이율 `sigma` · 생애 기억 0 초기화(다윈 유전) | Schwefel (1981), Hinton & Nowlan (1987), Ackley & Littman (1991), Stanley & Miikkulainen (2002) |
 | [오라클 환경 검증 게이트](oracle-environment-gate.md) | 신경망 진화 전 수동 오라클 대조군으로 생태계 최소 조건 선검증 | [v3 실험 기록](../experiments/v3.md), [src/oracle.py](../../src/oracle.py) |
 | [연산 스택 전략](compute-stack.md) | 탐색 단계는 Python + Numba SoA, 대규모 · 실시간 확장 시 Rust + `wgpu` | Tang et al. (2022), Shacklett et al. (2023), Suarez et al. (2024) |
+| [노화: 손상 누적 · 수리 · 분배](aging-damage.md) | 고정 수명 대신 손상 누적 · 수리 투자 · 자손 손상 분배 유전자로 노화가 창발하게 함 | Ackermann et al. (2007), Stewart et al. (2005), Wang et al. (2010), Proenca et al. (2019), Coelho et al. (2013) |

@@ -33,6 +33,23 @@ REPRO_TH = 0.85
 REPRO_COST = 0.45
 REPRO_CD = 140
 
+# Aging modes (EmbodiedWorld(aging=...)):
+#   "cutoff": hard death at MAX_AGE (original rule)
+#   "damage": no age limit; death emerges from accumulated damage D in [0, 1]
+#   "none":   no age limit and no damage (control)
+AGING_MODES = ("cutoff", "damage", "none")
+# Damage mode. Per tick: D += DMG_BASE + DMG_ACT * thrust^2 - r * D * (1 - D).
+# Repair slows as damage grows (D * (1 - D)), so input above r / 4 runs away to D = 1
+# while lower input settles at a stable equilibrium (no aging).
+DMG_BASE = 0.0002
+DMG_ACT = 0.012
+REPAIR_MAX = 0.008        # r = REPAIR_MAX * sigmoid(dna.lh[0])
+REPAIR_COST = 0.1         # energy per tick = REPAIR_COST * r
+DMG_COST = 1.0            # upkeep multiplier: (1 + DMG_COST * D)
+DMG_THRUST = 0.5          # thrust multiplier: (1 - DMG_THRUST * D)
+DMG_HAZARD = 0.02         # per-tick death probability = DMG_HAZARD * D^DMG_HAZARD_EXP
+DMG_HAZARD_EXP = 3.0
+
 
 @dataclass
 class Organism:
@@ -58,6 +75,7 @@ class Organism:
     act: np.ndarray = field(default_factory=lambda: np.zeros(0, np.float32))
     W_net: np.ndarray = field(default_factory=lambda: np.zeros((0, 0), np.float32))
     radius: float = 0.5
+    damage: float = 0.0
     # (5, n) float32 rows [rx, ry, nx, ny, is_boundary] for batched food sensing
     sense_rows: np.ndarray = field(default_factory=lambda: np.zeros((5, 0), np.float32))
 
@@ -108,10 +126,37 @@ def build_organism(oid, dna: DevDNA, x, y, hd, gen=0, energy=0.65):
     )
 
 
+def _sigmoid(x):
+    return 1.0 / (1.0 + math.exp(-float(x)))
+
+
+def repair_rate(dna: DevDNA):
+    """Per-tick repair capacity r in (0, REPAIR_MAX), from life-history gene lh[0]."""
+    return REPAIR_MAX * _sigmoid(dna.lh[0])
+
+
+def damage_share(dna: DevDNA):
+    """Fraction q in (0, 1) of the parent's damage moved to its offspring at birth (lh[1])."""
+    return _sigmoid(dna.lh[1])
+
+
+def damage_step(d, thrust, r, scale=1.0):
+    """One tick of damage: activity-driven input (times scale) minus repair that weakens as damage grows."""
+    return min(1.0, max(0.0, d + scale * (DMG_BASE + DMG_ACT * thrust * thrust) - r * d * (1.0 - d)))
+
+
 class EmbodiedWorld:
     """Shared 2D world where developed organisms sense, swim, eat, die, and reproduce."""
 
-    def __init__(self, seed=0, n_init=N_INIT):
+    def __init__(self, seed=0, n_init=N_INIT, aging="cutoff", dmg_scale=1.0, lh_inert=False):
+        """aging: see AGING_MODES. Damage mode only: dmg_scale multiplies damage input
+        (stress level); lh_inert pins repair and damage share to their midpoints while the
+        life-history genes still mutate, as a drift control for those genes."""
+        if aging not in AGING_MODES:
+            raise ValueError(f"aging must be one of {AGING_MODES}, got {aging!r}")
+        self.aging = aging
+        self.dmg_scale = float(dmg_scale)
+        self.lh_inert = bool(lh_inert)
         self.rng = np.random.default_rng(seed)
         self.tick = 0
         self.next_oid = 0
@@ -210,6 +255,8 @@ class EmbodiedWorld:
         # Food sensing reads only tick-start positions, headings and the tick-start food
         # snapshot, so it is computed for every organism at once.
         ext_all, near_food, near_lo, near_hi = self._sense_food(fx_a, fy_a, sense_r)
+        damage_mode = self.aging == "damage"
+        cutoff_mode = self.aging == "cutoff"
 
         for k, org in enumerate(self.orgs):
             n = len(org.u)
@@ -233,6 +280,8 @@ class EmbodiedWorld:
             forces = 0.5 * (org.act + 1.0)  # [0, 1] per cell
             mass = max(float(n), 1.0)
             thrust = float(forces.sum()) / (mass ** 0.78) * 0.18
+            if damage_mode:
+                thrust *= 1.0 - DMG_THRUST * org.damage
             # Left cells (rx < 0) pushing forward turn right (-hd); right cells (rx > 0) turn left (+hd)
             torque = float((org.rx * forces).sum()) / (mass ** 0.9) * 0.55
             torque = max(-0.3, min(0.3, torque))
@@ -246,6 +295,10 @@ class EmbodiedWorld:
 
             # 4. Metabolism (scales with cell count N -> smaller bodies are cheaper)
             cost = 0.0007 + 0.00009 * n + 0.0012 * thrust * thrust
+            if damage_mode:
+                r = REPAIR_MAX * 0.5 if self.lh_inert else repair_rate(org.dna)
+                cost = cost * (1.0 + DMG_COST * org.damage) + REPAIR_COST * r
+                org.damage = damage_step(org.damage, thrust, r, self.dmg_scale)
             org.energy -= cost
 
             # 5. Eating on contact if boundary activity > 0
@@ -282,7 +335,12 @@ class EmbodiedWorld:
             if org.repro_cd > 0:
                 org.repro_cd -= 1
 
-            if org.hp <= 0.0 or org.age >= MAX_AGE:
+            if damage_mode:
+                d = org.damage
+                died = org.hp <= 0.0 or float(self.rng.random()) < DMG_HAZARD * d ** DMG_HAZARD_EXP
+            else:
+                died = org.hp <= 0.0 or (cutoff_mode and org.age >= MAX_AGE)
+            if died:
                 self.total_deaths += 1
                 pop -= 1
                 continue
@@ -301,6 +359,10 @@ class EmbodiedWorld:
                 )
                 self.next_oid += 1
                 org.energy -= REPRO_COST
+                if damage_mode:
+                    q = 0.5 if self.lh_inert else damage_share(org.dna)
+                    child.damage = q * org.damage
+                    org.damage = (1.0 - q) * org.damage
                 org.repro_cd = REPRO_CD
                 self.total_births += 1
                 pop += 1
