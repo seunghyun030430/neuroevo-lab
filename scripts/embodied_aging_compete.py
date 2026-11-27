@@ -73,11 +73,9 @@ def assay(job):
     births = {"A": 0, "B": 0, "other": 0}
     snaps = [snapshot(w, a)]
     for _ in range(ticks):
-        before = {o.oid for o in w.orgs}
         w.step()
-        for o in w.orgs:
-            if o.oid not in before:
-                births[type_of(o, a)] += 1
+        for o in w.last_births:
+            births[type_of(o, a)] += 1
         if w.tick % every == 0:
             snaps.append(snapshot(w, a))
     return dict(scale=scale, seed=seed, contrast=name, lh_a=a, lh_ref=REF, births=births,

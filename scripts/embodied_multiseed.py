@@ -3,21 +3,22 @@ population / lineage / phenotype / behaviour snapshots for convergence analysis.
 
 Usage: uv run python scripts/embodied_multiseed.py --seed 0 --ticks 120000 --out results/embodied_10seed
 
-The world code is not modified. Lineage (founder id), offspring counts and abiogenesis
-respawns are tracked by wrapping src.embodied.random_dna / mutate_dna.
+Lineage (founder id) and abiogenesis respawns are tracked by wrapping src.embodied.random_dna /
+mutate_dna. Offspring counts, path length (speed) and turning come from the world itself.
 """
 import argparse
 import json
-import math
+import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-import src.embodied as E
-from src.dev import mutate_dna as _mutate_dna, random_dna as _random_dna
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import src.embodied as E  # noqa: E402
+from src.dev import mutate_dna as _mutate_dna, random_dna as _random_dna  # noqa: E402
 
-STATE = {"next_root": 0, "abio": 0, "dna_owner": {}}
+STATE = {"next_root": 0, "abio": 0}
 
 
 def random_dna_tracked(seed=0):
@@ -31,9 +32,6 @@ def random_dna_tracked(seed=0):
 def mutate_dna_tracked(dna, seed=0, p_mut=0.35):
     child = _mutate_dna(dna, seed=seed, p_mut=p_mut)
     child.root = dna.root
-    parent = STATE["dna_owner"].get(id(dna))
-    if parent is not None:
-        parent.n_children = getattr(parent, "n_children", 0) + 1
     return child
 
 
@@ -51,18 +49,17 @@ def body_key(org):
     return ";".join(f"{a},{b}" for a, b in pts)
 
 
-def org_record(org, mv):
+def org_record(org):
     n = len(org.u)
     w = org.W_net
-    m = mv.get(org.oid)
-    ticks = max(m["t"], 1) if m else 1
+    ticks = max(org.age, 1)
     return dict(
         oid=org.oid, root=int(org.dna.root), gen=org.gen, age=org.age, energy=round(org.energy, 4),
-        hp=round(org.hp, 4), eaten=org.eaten, n_children=getattr(org, "n_children", 0),
+        hp=round(org.hp, 4), eaten=org.eaten, n_children=org.n_children,
         n_cells=n, n_boundary=int(org.is_boundary.sum()), radius=round(org.radius, 4),
         n_edges=int((w != 0).sum()), w_pos=float(w[w > 0].sum()), w_neg=float(w[w < 0].sum()),
         mean_act=float(org.act.mean()) if n else 0.0,
-        speed=(m["dist"] / ticks) if m else 0.0, turn=(m["turn"] / ticks) if m else 0.0,
+        speed=org.odo / ticks, turn=org.turn / ticks,
         dna=dna_vec(org.dna), sigma=float(org.dna.sigma), body=body_key(org),
         # Gene values (sigmoid of lh), recorded even when the world pins them (lh_inert)
         damage=round(float(org.damage), 4), repair=E.repair_rate(org.dna) / E.REPAIR_MAX,
@@ -97,26 +94,12 @@ def main():
     STATE["abio"] = 0  # initial founders are not respawns
     n_init = len(w.orgs)
 
-    mv = {}  # oid -> movement accumulators
-    prev = {o.oid: (o.x, o.y, o.hd, o) for o in w.orgs}
     deaths, snaps = [], []
     t0 = time.time()
     for t in range(1, a.ticks + 1):
-        STATE["dna_owner"] = {id(o.dna): o for o in w.orgs}
         w.step()
-        cur = {}
-        for o in w.orgs:
-            cur[o.oid] = (o.x, o.y, o.hd, o)
-            p = prev.get(o.oid)
-            if p is not None:
-                m = mv.setdefault(o.oid, {"dist": 0.0, "turn": 0.0, "t": 0})
-                m["dist"] += math.hypot(o.x - p[0], o.y - p[1])
-                dh = (o.hd - p[2] + math.pi) % (2 * math.pi) - math.pi
-                m["turn"] += abs(dh)
-                m["t"] += 1
-        for oid in prev.keys() - cur.keys():
-            o = prev[oid][3]
-            rec = org_record(o, mv)
+        for o in w.last_deaths:
+            rec = org_record(o)
             rec["tick"] = t
             if o.hp <= 0.0:
                 rec["cause"] = "starvation"
@@ -126,11 +109,9 @@ def main():
                 rec["cause"] = "damage"  # damage-mode hazard draw
             rec.pop("body"); rec.pop("dna")
             deaths.append(rec)
-            mv.pop(oid, None)
-        prev = cur
         if t % a.snap == 0:
             snaps.append(dict(tick=t, births=w.total_births, deaths=w.total_deaths, abio=STATE["abio"],
-                              food_alive=int(w.falive.sum()), orgs=[org_record(o, mv) for o in w.orgs]))
+                              food_alive=int(w.falive.sum()), orgs=[org_record(o) for o in w.orgs]))
             if t % (a.snap * 20) == 0:
                 gens = [o.gen for o in w.orgs]
                 print(f"seed {a.seed} t={t} pop={len(w.orgs)} gen_max={max(gens)} births={w.total_births} "

@@ -64,21 +64,87 @@ def _sense_food_reference(org, fx_a, fy_a, sense_r=9.0):
     return ext, near
 
 
-def test_batched_food_sensing_matches_per_organism_reference():
-    # Batched sensing must stay bit-identical to the per-organism form, so runs stay comparable.
+def test_compiled_food_sensing_matches_per_organism_reference():
+    # The grid-bucketed compiled sensing must match the plain per-organism numpy form exactly.
     w = EmbodiedWorld(seed=5)
     for _ in range(200):
         w.step()
     alive = np.flatnonzero(w.falive)
     fx_a, fy_a = w.fx[alive], w.fy[alive]
-    ext_all, near_food, near_lo, near_hi = w._sense_food(fx_a, fy_a, 9.0)
+    ext_all = w.sense_food()
     sensed = 0
     for k, org in enumerate(w.orgs):
-        ext_ref, near_ref = _sense_food_reference(org, fx_a, fy_a)
+        ext_ref, _ = _sense_food_reference(org, fx_a, fy_a)
         assert np.array_equal(ext_all[k, :len(org.u)], ext_ref)
-        assert np.array_equal(near_food[near_lo[k]:near_hi[k]], near_ref)
         sensed += int((ext_ref > 0).any())
     assert sensed > 0  # the comparison actually exercised nonzero signals
+
+
+def _act_and_move_reference(org, ext, damage_mode=False):
+    """One organism's nerve net, propulsion, metabolism and damage in plain numpy."""
+    from src.embodied import DMG_COST, DMG_THRUST, REPAIR_COST, WORLD_SIZE, damage_step, repair_rate
+    ext = ext.copy()
+    wall_d = min(org.x, WORLD_SIZE - org.x, org.y, WORLD_SIZE - org.y)
+    if wall_d < 4.0:
+        ext[org.is_boundary] -= (1.0 - wall_d / 4.0) * 0.6
+    ext += (0.5 - org.energy) * 0.25
+    act = np.tanh(org.W_net @ org.act + ext).astype(np.float32)
+    forces = 0.5 * (act + 1.0)
+    mass = max(float(len(act)), 1.0)
+    thrust = float(forces.sum()) / (mass ** 0.78) * 0.18
+    if damage_mode:
+        thrust *= 1.0 - DMG_THRUST * org.damage
+    torque = max(-0.3, min(0.3, float((org.rx * forces).sum()) / (mass ** 0.9) * 0.55))
+    hd = (org.hd + torque + math.pi) % (2.0 * math.pi) - math.pi
+    margin = org.radius + 0.5
+    x = min(max(org.x + math.cos(hd) * thrust, margin), WORLD_SIZE - margin)
+    y = min(max(org.y + math.sin(hd) * thrust, margin), WORLD_SIZE - margin)
+    cost = 0.0007 + 0.00009 * len(act) + 0.0012 * thrust * thrust
+    damage = org.damage
+    if damage_mode:
+        r = repair_rate(org.dna)
+        cost = cost * (1.0 + DMG_COST * damage) + REPAIR_COST * r
+        damage = damage_step(damage, thrust, r)
+    return act, hd, x, y, org.energy - cost, damage
+
+
+@pytest.mark.parametrize("aging", ["cutoff", "damage"])
+def test_compiled_tick_matches_numpy_reference_for_one_tick(aging):
+    from src.embodied import REPRO_CD
+    w = EmbodiedWorld(seed=9, aging=aging)
+    for _ in range(300):
+        w.step()
+    w.falive[:] = False  # no eating, so each organism's tick is independent of the others
+    ext_all = w.sense_food()
+    expected = {o.oid: _act_and_move_reference(o, ext_all[k, :len(o.u)], aging == "damage")
+                for k, o in enumerate(w.orgs)}
+    w.step()
+    checked = 0
+    for o in w.orgs:
+        if o.oid not in expected or o.energy <= 0.0 or o.repro_cd == REPRO_CD:
+            continue
+        act, hd, x, y, energy, damage = expected[o.oid]
+        assert np.allclose(o.act, act, atol=1e-5)
+        assert math.isclose(o.hd, hd, abs_tol=1e-4)
+        assert math.isclose(o.x, x, abs_tol=1e-4) and math.isclose(o.y, y, abs_tol=1e-4)
+        assert math.isclose(o.energy, energy, abs_tol=1e-6)
+        assert math.isclose(o.damage, damage, abs_tol=1e-6)
+        checked += 1
+    assert checked > 100
+
+
+def test_organism_fields_survive_world_entry_and_exit():
+    org = build_organism(0, random_dna(seed=8), x=30.0, y=40.0, hd=0.5)
+    org.energy, org.age = 0.9, 77
+    w = EmbodiedWorld(seed=1, n_init=0)
+    w.orgs = [org]
+    w.step()
+    assert org._w is w and org.age == 78
+    org.energy = 0.0
+    org.hp = 0.005  # starves this tick
+    w.step()
+    assert org not in w.orgs and org._w is None
+    assert org.hp <= 0.0 and org.age == 79 and len(org.act) == len(org.u)
 
 
 def _ready_world(n_ready):
