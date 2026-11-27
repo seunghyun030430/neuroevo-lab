@@ -6,7 +6,7 @@ Expects <root>/s{scale}_{evo|inert}/seed*.json. Per run, over the late window (t
 population, abiogenesis inflow, births, death causes, damage at death, lifespan, the age-hazard
 slope (log hazard per 1000 ticks of age; > 0 means mortality rises with age), damage-age
 correlation among the living, the population mean of the two life-history genes
-(sigmoid values; recorded even when inert), and linear selection gradients on those genes
+(sigmoid values; recorded even when inert) and their within-population SD, and linear selection gradients on those genes
 (relative lifetime offspring of late deaths regressed on standardized gene values). Condition rows are mean +/- s.e. over seeds;
 evo-minus-inert gene differences use Welch's t.
 """
@@ -71,6 +71,8 @@ def run_metrics(path):
         dmg_age_r=float(np.corrcoef([o["age"] for o in living], [o["damage"] for o in living])[0, 1]),
         repair=float(np.mean([o["repair"] for o in last["orgs"]])),
         share=float(np.mean([o["share"] for o in last["orgs"]])),
+        repair_sd=float(np.std([o["repair"] for o in last["orgs"]])),
+        share_sd=float(np.std([o["share"] for o in last["orgs"]])),
         beta_repair=beta_repair,
         beta_share=beta_share,
     )

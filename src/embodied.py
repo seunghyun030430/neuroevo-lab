@@ -148,15 +148,23 @@ def damage_step(d, thrust, r, scale=1.0):
 class EmbodiedWorld:
     """Shared 2D world where developed organisms sense, swim, eat, die, and reproduce."""
 
-    def __init__(self, seed=0, n_init=N_INIT, aging="cutoff", dmg_scale=1.0, lh_inert=False):
+    def __init__(self, seed=0, n_init=N_INIT, aging="cutoff", dmg_scale=1.0, lh_inert=False,
+                 lh_frozen=False, lh_shuffle=0):
         """aging: see AGING_MODES. Damage mode only: dmg_scale multiplies damage input
         (stress level); lh_inert pins repair and damage share to their midpoints while the
-        life-history genes still mutate, as a drift control for those genes."""
+        life-history genes still mutate, as a drift control for those genes. lh_frozen
+        copies life-history genes unmutated to children (competition assays); the RNG is
+        consumed exactly as without it. lh_shuffle > 0 randomly permutes life-history genes
+        among all living organisms every lh_shuffle ticks (own RNG), which breaks their linkage
+        to body lineages while each gene copy still spreads only through its carriers' births."""
         if aging not in AGING_MODES:
             raise ValueError(f"aging must be one of {AGING_MODES}, got {aging!r}")
         self.aging = aging
         self.dmg_scale = float(dmg_scale)
         self.lh_inert = bool(lh_inert)
+        self.lh_frozen = bool(lh_frozen)
+        self.lh_shuffle = int(lh_shuffle)
+        self.lh_rng = np.random.default_rng([seed, 7])
         self.rng = np.random.default_rng(seed)
         self.tick = 0
         self.next_oid = 0
@@ -349,6 +357,8 @@ class EmbodiedWorld:
             if (org.age >= MIN_AGE and org.energy >= REPRO_TH and org.repro_cd <= 0
                     and pop < N_MAX):
                 child_dna = mutate_dna(org.dna, seed=int(self.rng.integers(0, 2**31 - 1)))
+                if self.lh_frozen:
+                    child_dna.lh = org.dna.lh.copy()
                 ang = float(self.rng.uniform(0.0, 2.0 * math.pi))
                 cx = min(max(org.x + math.cos(ang) * (org.radius * 2.2), 2.0), WORLD_SIZE - 2.0)
                 cy = min(max(org.y + math.sin(ang) * (org.radius * 2.2), 2.0), WORLD_SIZE - 2.0)
@@ -375,6 +385,11 @@ class EmbodiedWorld:
         # Gentle abiogenesis guard so sandbox never stays permanently empty
         while len(self.orgs) < N_MIN:
             self._spawn_random()
+
+        if self.lh_shuffle > 0 and self.tick % self.lh_shuffle == 0:
+            genes = [o.dna.lh for o in self.orgs]
+            for o, i in zip(self.orgs, self.lh_rng.permutation(len(genes))):
+                o.dna.lh = genes[i]
 
         # Food regrowth
         dead_f = np.flatnonzero(~self.falive)

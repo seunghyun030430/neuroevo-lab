@@ -79,6 +79,8 @@ def main():
     ap.add_argument("--aging", default="cutoff", choices=E.AGING_MODES)
     ap.add_argument("--dmg-scale", type=float, default=1.0, help="damage-mode stress: multiplies damage input")
     ap.add_argument("--lh-inert", action="store_true", help="damage mode: pin repair/share, genes drift only")
+    ap.add_argument("--lh-shuffle", type=int, default=0,
+                    help="damage mode: permute life-history genes among the living every N ticks")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="override a numeric src.embodied constant for this run (repeatable)")
     a = ap.parse_args()
@@ -90,7 +92,8 @@ def main():
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    w = E.EmbodiedWorld(seed=a.seed, aging=a.aging, dmg_scale=a.dmg_scale, lh_inert=a.lh_inert)
+    w = E.EmbodiedWorld(seed=a.seed, aging=a.aging, dmg_scale=a.dmg_scale, lh_inert=a.lh_inert,
+                         lh_shuffle=a.lh_shuffle)
     STATE["abio"] = 0  # initial founders are not respawns
     n_init = len(w.orgs)
 
@@ -133,7 +136,7 @@ def main():
                 print(f"seed {a.seed} t={t} pop={len(w.orgs)} gen_max={max(gens)} births={w.total_births} "
                       f"abio={STATE['abio']} {time.time() - t0:.0f}s", flush=True)
 
-    meta = dict(seed=a.seed, aging=a.aging, dmg_scale=a.dmg_scale, lh_inert=a.lh_inert, ticks=a.ticks, snap=a.snap, n_init=n_init, wall_s=time.time() - t0,
+    meta = dict(seed=a.seed, aging=a.aging, dmg_scale=a.dmg_scale, lh_inert=a.lh_inert, lh_shuffle=a.lh_shuffle, ticks=a.ticks, snap=a.snap, n_init=n_init, wall_s=time.time() - t0,
                 constants={k: getattr(E, k) for k in ["WORLD_SIZE", "N_FOOD", "FOOD_REGROW", "N_MAX", "N_MIN", "MIN_AGE",
                                                        "MAX_AGE", "REPRO_TH", "REPRO_COST", "REPRO_CD", "DMG_BASE",
                                                        "DMG_ACT", "REPAIR_MAX", "REPAIR_COST", "DMG_COST",

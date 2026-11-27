@@ -185,6 +185,37 @@ def test_inert_life_history_pins_damage_share_at_half():
     assert np.isclose(child.damage, parent.damage)
 
 
+def test_frozen_life_history_genes_copy_to_child_and_keep_body():
+    w, parent = _one_ready_parent("damage", 300)
+    w.lh_frozen = True
+    parent.dna.lh[:] = (1.7, -2.3)
+    ref, ref_parent = _one_ready_parent("damage", 300)
+    ref_parent.dna.lh[:] = (1.7, -2.3)
+    w.step()
+    ref.step()
+    child = next(o for o in w.orgs if o.oid != parent.oid)
+    ref_child = next(o for o in ref.orgs if o.oid != ref_parent.oid)
+    assert np.array_equal(child.dna.lh, parent.dna.lh)
+    assert child.dna.lh is not parent.dna.lh
+    assert not np.array_equal(ref_child.dna.lh, ref_parent.dna.lh)
+    assert np.array_equal(child.dna.W, ref_child.dna.W)
+
+
+def test_shuffle_permutes_life_history_genes_only_on_interval():
+    w = EmbodiedWorld(seed=4, n_init=40, aging="damage", lh_shuffle=3)
+    for _ in range(2):
+        w.step()
+    body = {o.oid: o.dna.W.copy() for o in w.orgs}
+    genes = {o.oid: o.dna.lh.copy() for o in w.orgs}
+    w.step()  # tick 3: shuffle
+    kept = [o for o in w.orgs if o.oid in genes]
+    assert all(np.array_equal(o.dna.W, body[o.oid]) for o in kept)
+    assert any(not np.array_equal(o.dna.lh, genes[o.oid]) for o in kept)
+    pool = sorted(map(tuple, (o.dna.lh for o in w.orgs)))
+    assert len({id(o.dna.lh) for o in w.orgs}) == len(w.orgs)
+    assert set(map(tuple, (g for oid, g in genes.items() if oid in {o.oid for o in kept}))) <= set(pool)
+
+
 def test_damage_scale_multiplies_input():
     from src.embodied import damage_step
     assert np.isclose(damage_step(0.0, 0.2, 0.0, scale=3.0), 3.0 * damage_step(0.0, 0.2, 0.0))
