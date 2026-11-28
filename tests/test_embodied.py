@@ -85,11 +85,13 @@ def test_compiled_food_sensing_matches_per_organism_reference():
 
 def _act_and_move_reference(org, ext):
     """One organism's nerve net, propulsion and metabolism in plain numpy."""
-    from src.embodied import WORLD_SIZE
+    from src.embodied import SENSE_CROSS, WORLD_SIZE
     ext = ext.copy()
     wall_d = min(org.x, WORLD_SIZE - org.x, org.y, WORLD_SIZE - org.y)
     if wall_d < 4.0:
         ext[org.is_boundary] -= (1.0 - wall_d / 4.0) * 0.6
+    if SENSE_CROSS:
+        ext = ext[org.mirror]  # boundary input drives the mirror-image cell
     ext += (0.5 - org.energy) * 0.25
     act = np.tanh(org.W_net @ org.act + ext).astype(np.float32)
     forces = 0.5 * (act + 1.0)
@@ -239,3 +241,34 @@ def test_lone_cell_is_a_boundary_cell_that_senses_all_around():
         w.fx[0], w.fy[0], w.falive[0] = 50.0 + dx, 50.0 + dy, True
         ext = w.sense_food()
         assert ext[0, 0] > 0.0
+
+
+def test_mirror_maps_each_cell_across_the_midline():
+    for seed in range(40):
+        org = build_organism(0, random_genome(seed=seed), x=50.0, y=50.0, hd=0.0)
+        m = org.mirror
+        assert np.array_equal(m[m], np.arange(len(m)))  # an involution
+        paired = m != np.arange(len(m))
+        # paired cells sit on the same row, mirrored about one vertical axis (constant x sum)
+        assert np.allclose(org.ry[paired], org.ry[m[paired]])
+        sums = org.rx[paired] + org.rx[m[paired]]
+        assert np.allclose(sums, sums[0]) if paired.any() else True
+
+
+def test_crossed_wiring_turns_toward_food_on_the_left():
+    # Food ahead-left of a symmetric resting organism must turn it counter-clockwise (toward it).
+    import src.embodied as E
+    w = E.EmbodiedWorld(seed=3, n_init=0)
+    org = None
+    for seed in range(500):
+        cand = build_organism(0, random_genome(seed=seed), x=96.0, y=96.0, hd=0.0, energy=0.5)
+        if len(cand.u) >= 6 and np.all(cand.mirror[cand.rx < -1e-6] != np.flatnonzero(cand.rx < -1e-6)):
+            org = cand
+            break
+    assert org is not None
+    w.orgs = [org]
+    w.falive[:] = False
+    w.ftimer[:] = 10 ** 9
+    w.fx[0], w.fy[0], w.falive[0] = 96.0 + 3.0, 96.0 + 3.0, True  # 45 degrees to the left
+    w.step()
+    assert org.hd > 0.0

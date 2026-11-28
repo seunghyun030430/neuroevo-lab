@@ -9,7 +9,7 @@ sense or reach another trial's food within TICKS.
 Genomes: adults from the last snapshot of each seed's normal run in --runs dirs, plus random
 genomes as an unevolved baseline.
 
-Usage: uv run python scripts/taxis_assay.py --runs results/sense_ablation_v2 results/sense_ablation_patch8_v2
+Usage: uv run python scripts/taxis_assay.py --runs results/sense_ablation_x results/sense_ablation_patch8_x
 Writes results/taxis_assay/summary.json and prints mean +- s.e. over seeds.
 """
 import argparse
@@ -118,7 +118,7 @@ def mean_se(v):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--runs", nargs="+", default=["results/sense_ablation_v2", "results/sense_ablation_patch8_v2"])
+    ap.add_argument("--runs", nargs="+", default=["results/sense_ablation_x", "results/sense_ablation_patch8_x"])
     ap.add_argument("--per-seed", type=int, default=30)
     ap.add_argument("--out", default="results/taxis_assay")
     ap.add_argument("--gain", type=float, default=1.0,

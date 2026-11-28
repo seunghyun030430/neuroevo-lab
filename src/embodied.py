@@ -48,6 +48,10 @@ FOOD_PATCHES = 0
 FOOD_PATCH_SD = 8.0
 FOOD_PATCH_LIFE = 2000
 SENSE_GAIN = 1.0          # food-signal multiplier; 0 cuts food sensing (ablation control)
+# Boundary-sensor input (food signal and wall inhibition) drives the mirror-image cell across
+# the body midline, so a stimulus on the left speeds the right-side cilia and turns the body
+# toward it (Braitenberg vehicle 2b). 0 = same-side delivery, where food turns the body away.
+SENSE_CROSS = 1
 
 # Per-tick state that the kernel reads and writes. Stored in world slot arrays while an
 # organism is alive in a world, in the organism itself otherwise.
@@ -79,7 +83,7 @@ class Organism:
 
     def __init__(self, oid, genome: Genome, x, y, hd, gen=0, age=0, energy=0.65, hp=1.0,
                  repro_cd=80, eaten=0, rx=None, ry=None, nx=None, ny=None, is_boundary=None,
-                 u=None, v=None, act=None, W_net=None, radius=0.5):
+                 u=None, v=None, act=None, W_net=None, radius=0.5, mirror=None):
         z = np.zeros(0, np.float32)
         self._w = None
         self._slot = -1
@@ -98,6 +102,8 @@ class Organism:
         self.v = z if v is None else v
         self.W_net = np.zeros((0, 0), np.float32) if W_net is None else W_net
         self.radius = radius
+        # mirror[i]: index of the cell mirrored across the midline (i itself when unpaired)
+        self.mirror = np.arange(len(self.u), dtype=np.int64) if mirror is None else mirror
         self._act = np.zeros(len(self.u), np.float32) if act is None else act
 
     @property
@@ -151,6 +157,10 @@ def build_organism(oid, genome: Genome, x, y, hd, gen=0, energy=0.65):
             nx[i] = ox / norm
             ny[i] = oy / norm
 
+    mid = BODY_GRID // 2
+    index = {(c["x"], c["y"]): i for i, c in enumerate(cells)}
+    mirror = np.array([index.get((2 * mid - c["x"], c["y"]), i) for i, c in enumerate(cells)], np.int64)
+
     u = np.array([c["u"] for c in cells], dtype=np.float32)
     v = np.array([c["v"] for c in cells], dtype=np.float32)
     W_net = np.zeros((n, n), dtype=np.float32)
@@ -163,7 +173,7 @@ def build_organism(oid, genome: Genome, x, y, hd, gen=0, energy=0.65):
     return Organism(
         oid=oid, genome=genome, x=float(x), y=float(y), hd=float(hd), gen=gen,
         energy=float(energy), rx=rx, ry=ry, nx=nx, ny=ny, is_boundary=is_b,
-        u=u, v=v, act=np.zeros(n, np.float32), W_net=W_net, radius=radius,
+        u=u, v=v, act=np.zeros(n, np.float32), W_net=W_net, radius=radius, mirror=mirror,
     )
 
 
@@ -247,7 +257,7 @@ def _sense(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, fx, fy, g, cs, start, idx, 
 
 @nb.njit(cache=True)
 def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX, RY, NX, NY, ISB,
-                 NC, RAD, fx, fy, falive, ftimer, world_size, sense_r, sense_gain, food_regrow,
+                 MIR, sense_cross, NC, RAD, fx, fy, falive, ftimer, world_size, sense_r, sense_gain, food_regrow,
                  min_age, max_age, repro_th, died, ready):
     """One tick of sensing, nerve net, propulsion, metabolism, eating, health and
     death checks, for organisms in slot order `order` (eating contention follows that order).
@@ -259,12 +269,14 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
     if sense_gain != 1.0:
         ext_all *= np.float32(sense_gain)
     new_act = np.zeros(width, np.float32)
+    crossed = np.zeros(width, np.float32)
     for k in range(len(order)):
         s = order[k]
         n = NC[s]
         ext = ext_all[k]
 
-        # 1. Wall proximity inhibition on boundary cells, weak hunger cue to all cells
+        # 1. Wall proximity inhibition on boundary cells, delivered with the food signal to the
+        #    mirror cell when sense_cross; weak hunger cue to all cells
         x = X[s]
         y = Y[s]
         wall_d = min(x, world_size - x, y, world_size - y)
@@ -273,6 +285,11 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
             for i in range(n):
                 if ISB[s, i]:
                     ext[i] -= wall
+        if sense_cross:
+            for i in range(n):
+                crossed[i] = ext[MIR[s, i]]
+            for i in range(n):
+                ext[i] = crossed[i]
         hunger = np.float32((0.5 - EN[s]) * 0.25)
         for i in range(n):
             ext[i] += hunger
@@ -404,6 +421,7 @@ class EmbodiedWorld:
         self._nx = np.zeros((cap, w), np.float32)
         self._ny = np.zeros((cap, w), np.float32)
         self._isb = np.zeros((cap, w), np.bool_)
+        self._mir = np.zeros((cap, w), np.int64)
         self._nc = np.zeros(cap, np.int64)
         self._rad = np.zeros(cap, np.float64)
         self._owner = [None] * cap
@@ -435,6 +453,8 @@ class EmbodiedWorld:
             arr[slot, :n] = src
         self._isb[slot] = False
         self._isb[slot, :n] = org.is_boundary
+        self._mir[slot] = 0
+        self._mir[slot, :n] = org.mirror
         self._nc[slot] = n
         self._rad[slot] = org.radius
         self._owner[slot] = org
@@ -513,7 +533,7 @@ class EmbodiedWorld:
         _tick_kernel(order, b["x"], b["y"], b["hd"], b["energy"], b["hp"], b["odo"],
                      b["turn"], b["age"],
                      b["repro_cd"], b["eaten"], self._act, self._W, self._rx, self._ry, self._nx,
-                     self._ny, self._isb, self._nc, self._rad, self.fx, self.fy,
+                     self._ny, self._isb, self._mir, SENSE_CROSS, self._nc, self._rad, self.fx, self.fy,
                      self.falive, self.ftimer, WORLD_SIZE, SENSE_R, SENSE_GAIN, FOOD_REGROW, MIN_AGE,
                      MAX_AGE, REPRO_TH, died, ready)
 

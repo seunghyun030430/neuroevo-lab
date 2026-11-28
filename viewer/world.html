@@ -217,7 +217,7 @@
     <h3>How it works</h3>
     <ul>
       <li><strong>Body</strong>: a 15-parameter genome grows each organism from one cell into up to 20 cells.</li>
-      <li><strong>Sensing</strong>: boundary cells sense food within 9 units along their outward normal (all around for a cell whose exposed sides cancel out, such as a lone cell); walls within 4 units inhibit them.</li>
+      <li><strong>Sensing</strong>: boundary cells sense food within 9 units along their outward normal (all around for a cell whose exposed sides cancel out, such as a lone cell); walls within 4 units inhibit them. Each sensor drives the mirror-image cell across the midline, so a stimulus on the left speeds the right-side cilia and turns the body toward it.</li>
       <li><strong>Nerve net</strong>: each tick, <code>a = tanh(W·a + input)</code>. Adjacent cells connect with <code>w = uᵢ·vⱼ</code>.</li>
       <li><strong>Movement</strong>: every cell pushes forward by <code>(a + 1) / 2</code>; a left–right imbalance turns the body.</li>
       <li><strong>Eating</strong>: touching food while a boundary cell has activity above −0.1 gives +0.22 energy.</li>
@@ -353,7 +353,13 @@ function developBody(dna) {
       }
     }
   }
-  return { cells, n, rx, ry, nx, ny, isB, edges, radius: maxR + 0.5 * CELL_SCALE };
+  // mirror[i]: the cell mirrored across the body midline (i itself when unpaired)
+  const mirror = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const j = idMap[cells[i].gy * BODY_GRID + (2 * mid - cells[i].gx)];
+    mirror[i] = j >= 0 ? j : i;
+  }
+  return { cells, n, rx, ry, nx, ny, isB, mirror, edges, radius: maxR + 0.5 * CELL_SCALE };
 }
 
 let tick = 0, nextId = 1, births = 0, deaths = 0;
@@ -437,14 +443,12 @@ function stepWorld() {
       }
     });
 
-    // Wall inhibition + hunger diffusion
+    // Wall inhibition, then boundary input crosses to the mirror cell; hunger to every cell
     const wallD = Math.min(org.x, WORLD_SIZE - org.x, org.y, WORLD_SIZE - org.y);
     const wallSig = wallD < 4 ? (1 - wallD / 4) * 0.6 : 0;
     const hunger = (0.5 - org.energy) * 0.25;
-    for (let i = 0; i < n; i++) {
-      ext[i] += hunger - (b.isB[i] ? wallSig : 0);
-      org.nextAct[i] = ext[i];
-    }
+    for (let i = 0; i < n; i++) if (b.isB[i]) ext[i] -= wallSig;
+    for (let i = 0; i < n; i++) org.nextAct[i] = ext[b.mirror[i]] + hunger;
 
     // Nerve-net wave
     for (const e of b.edges) org.nextAct[e.dst] += e.w * org.act[e.src];

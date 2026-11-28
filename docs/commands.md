@@ -28,20 +28,22 @@ seq 0 9 | xargs -P 6 -I{} uv run python scripts/embodied_multiseed.py --seed {} 
 `--set SENSE_GAIN=0`은 처음부터 감각 없이 진화시킨다(만성). `--sense-off-at TICK`은 그 틱부터 감각을 끊는다(급성).
 
 ```bash
-uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_v2/normal
-uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_v2/acute --sense-off-at 40001
-uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_v2/chronic --set SENSE_GAIN=0
-uv run python scripts/sense_ablation_analyze.py --dir results/sense_ablation_v2
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_x/normal
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_x/acute --sense-off-at 40001
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_x/chronic --set SENSE_GAIN=0
+uv run python scripts/sense_ablation_analyze.py --dir results/sense_ablation_x
 ```
 
-덩어리 먹이는 세 실행에 `--set FOOD_PATCHES=8`을 더하고 `--out`을 `results/sense_ablation_patch8_v2/...`로 바꾼다.
+덩어리 먹이는 세 실행에 `--set FOOD_PATCHES=8`을 더하고 `--out`을 `results/sense_ablation_patch8_x/...`로 바꾼다.
+
+이전 같은 쪽 감각 배선은 `--set SENSE_CROSS=0`으로 재현한다.
 
 ## 고립 주성 검정
 
 진화한 유전체를 먹이 하나 옆에 두고 감각 켬 · 끔 회전 · 섭취를 비교한다. `--gain -1`은 신호 부호를 뒤집는다.
 
 ```bash
-uv run python scripts/taxis_assay.py --runs results/sense_ablation_v2 results/sense_ablation_patch8_v2
+uv run python scripts/taxis_assay.py --runs results/sense_ablation_x results/sense_ablation_patch8_x
 ```
 
 ## 수렴 분석
