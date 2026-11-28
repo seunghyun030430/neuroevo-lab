@@ -10,3 +10,4 @@
 | [오라클 환경 검증 게이트](oracle-environment-gate.md) | 신경망 진화 전 수동 오라클 대조군으로 생태계 최소 조건 선검증 | [v3 실험 기록](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/docs/experiments/v3.md), [src/oracle.py](https://github.com/seunghyun030430/neuroevo-lab/blob/archive/pre-diet/src/oracle.py) (정리 전 태그) |
 | [연산 스택 전략](compute-stack.md) | 탐색 단계는 Python + Numba SoA(체화 월드 포함), 대규모 · 실시간 확장 시 Rust + `wgpu` | Tang et al. (2022), Shacklett et al. (2023), Suarez et al. (2024) |
 | [노화: 손상 누적 · 수리 · 분배](aging-damage.md) | 손상 누적 · 수리 투자 · 자손 손상 분배 유전자로 노화 창발을 시험했다가 종결 · 코드 제거 | Ackermann et al. (2007), Stewart et al. (2005), Wang et al. (2010), Proenca et al. (2019), Coelho et al. (2013) |
+| [먹이 감각 차단 대조군](food-sensing.md) | `SENSE_GAIN` 만성 · 급성 차단 대조군, `FOOD_PATCHES` 이동하는 덩어리 먹이 | 학습 이득 주장 전 감각 기준선 확인 원칙([common.md](../../.claude/rules/common.md)) |

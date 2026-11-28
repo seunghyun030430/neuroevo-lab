@@ -58,7 +58,10 @@ def _sense_food_reference(org, fx_a, fy_a, sense_r=9.0):
             vx = bf_x - org.rx[i]
             vy = bf_y - org.ry[i]
             dist = np.sqrt(vx * vx + vy * vy) + 1e-4
-            align = (vx * org.nx[i] + vy * org.ny[i]) / dist
+            if org.nx[i] == 0.0 and org.ny[i] == 0.0:
+                align = np.ones_like(dist)
+            else:
+                align = (vx * org.nx[i] + vy * org.ny[i]) / dist
             sig = np.maximum(0.0, align) * np.maximum(0.0, 1.0 - dist / sense_r)
             ext[i] += float(sig.max()) * 1.4
     return ext, near
@@ -175,3 +178,64 @@ def test_old_age_death_at_max_age():
         w.next_oid = 1
         w.step()
         assert (org in w.orgs) == survives, age
+
+
+def test_sense_gain_zero_removes_food_signal(monkeypatch):
+    import src.embodied as E
+    w = EmbodiedWorld(seed=9)
+    for _ in range(300):
+        w.step()
+    assert (w.sense_food() > 0).any()  # food is in range, so the cut is actually exercised
+    monkeypatch.setattr(E, "SENSE_GAIN", 0.0)
+    expected = {o.oid: _act_and_move_reference(o, np.zeros(len(o.u), np.float32)) for o in w.orgs}
+    w.step()
+    checked = 0
+    for o in w.orgs:
+        if o.oid not in expected:
+            continue
+        act, hd, x, y, _ = expected[o.oid]
+        assert np.allclose(o.act, act, atol=1e-5)
+        assert math.isclose(o.x, x, abs_tol=1e-4) and math.isclose(o.y, y, abs_tol=1e-4)
+        checked += 1
+    assert checked > 100
+
+
+def test_patchy_food_clusters_around_moving_centres(monkeypatch):
+    import src.embodied as E
+    monkeypatch.setattr(E, "FOOD_PATCHES", 4)
+    monkeypatch.setattr(E, "FOOD_PATCH_LIFE", 50)
+    w = EmbodiedWorld(seed=2, n_init=0)
+
+    def near_share():
+        d = np.hypot(w.fx[:, None] - w.px[None, :], w.fy[:, None] - w.py[None, :]).min(axis=1)
+        return float((d < 4 * E.FOOD_PATCH_SD).mean())
+
+    assert near_share() > 0.99  # every food item starts inside some patch cloud
+    centres = (w.px.copy(), w.py.copy())
+    for _ in range(60):
+        w.step()
+    assert not np.allclose(w.px, centres[0])  # every centre has jumped at least once
+    w.falive[:] = False
+    w.ftimer[:] = 1
+    w.step()  # all food regrows around the current centres
+    assert near_share() > 0.99
+
+
+def test_lone_cell_is_a_boundary_cell_that_senses_all_around():
+    # Regression: a one-cell body had a zero outward normal, so it was not a boundary cell,
+    # received no food signal and skipped the eating condition.
+    org = None
+    for seed in range(2000):
+        cand = build_organism(0, random_genome(seed=seed), x=50.0, y=50.0, hd=0.0)
+        if len(cand.u) == 1:
+            org = cand
+            break
+    assert org is not None
+    assert org.is_boundary[0] and org.nx[0] == 0.0 and org.ny[0] == 0.0
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.orgs = [org]
+    w.falive[:] = False
+    for dx, dy in ((3.0, 0.0), (-3.0, 0.0), (0.0, -3.0)):  # ahead-right, behind-left, any side
+        w.fx[0], w.fy[0], w.falive[0] = 50.0 + dx, 50.0 + dy, True
+        ext = w.sense_food()
+        assert ext[0, 0] > 0.0

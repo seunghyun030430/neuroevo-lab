@@ -2,7 +2,8 @@
 
 Each organism grows its own 2D cell grid from Genome (15 floats). Every cell acts as:
   - Body mass & metabolic cost (more cells -> larger radius & storage, higher upkeep)
-  - Boundary sensor (cells with < 4 neighbors sense food/walls along their outward normal)
+  - Boundary sensor (cells with < 4 neighbors sense food/walls along their outward normal,
+    or all around when their exposed sides cancel out)
   - Nerve-net neuron (activity a_i ripples across adjacent weights w_ij = u_i * v_j)
   - Cilia actuator (cell activity at relative offset (rx_i, ry_i) creates thrust & torque)
 
@@ -39,6 +40,14 @@ REPRO_COST = 0.45
 REPRO_CD = 140
 
 SENSE_R = 9.0
+
+# Food layout. FOOD_PATCHES = 0: uniform placement (default). K > 0: food (re)grows as a
+# Gaussian cloud (sd FOOD_PATCH_SD) around K patch centres; each centre jumps to a random
+# spot every FOOD_PATCH_LIFE ticks (staggered), so food sources move during a lifetime.
+FOOD_PATCHES = 0
+FOOD_PATCH_SD = 8.0
+FOOD_PATCH_LIFE = 2000
+SENSE_GAIN = 1.0          # food-signal multiplier; 0 cuts food sensing (ablation control)
 
 # Per-tick state that the kernel reads and writes. Stored in world slot arrays while an
 # organism is alive in a world, in the organism itself otherwise.
@@ -122,7 +131,9 @@ def build_organism(oid, genome: Genome, x, y, hd, gen=0, energy=0.65):
     rx = (coords[:, 0] - cx) * CELL_SCALE
     ry = -(coords[:, 1] - cy) * CELL_SCALE  # forward is +ry in body frame
 
-    # Detect boundary cells and their outward normal in body frame
+    # Boundary cells (any empty side) and their outward normal in body frame. Exposed sides
+    # that cancel out (a lone cell, or the middle of a one-cell-wide line) leave a zero
+    # normal: such a cell is still a boundary cell and senses in all directions.
     occ = {(c["x"], c["y"]) for c in cells}
     nx = np.zeros(n, np.float32)
     ny = np.zeros(n, np.float32)
@@ -132,11 +143,11 @@ def build_organism(oid, genome: Genome, x, y, hd, gen=0, energy=0.65):
         ox, oy = 0.0, 0.0
         for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             if (gx + dx, gy + dy) not in occ:
+                is_b[i] = True
                 ox += dx
                 oy -= dy  # invert y so forward is +y
         norm = math.hypot(ox, oy)
         if norm > 1e-6:
-            is_b[i] = True
             nx[i] = ox / norm
             ny[i] = oy / norm
 
@@ -186,7 +197,8 @@ def _food_grid(fx, fy, falive, world_size, sense_r):
 @nb.njit(cache=True)
 def _sense(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, fx, fy, g, cs, start, idx, sense_r, width):
     """Boundary-cell food signals from tick-start positions: 1.4 * max over food within
-    sense_r of max(0, align) * max(0, 1 - dist / sense_r); other cells get 0."""
+    sense_r of max(0, align) * max(0, 1 - dist / sense_r); other cells get 0. align is the
+    cosine to the outward normal, or 1 for a zero-normal boundary cell."""
     n_org = len(order)
     ext = np.zeros((n_org, width), np.float32)
     sig_max = np.zeros(width, np.float32)
@@ -220,7 +232,10 @@ def _sense(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, fx, fy, g, cs, start, idx, 
                                 vx = bf_x - RX[s, i]
                                 vy = bf_y - RY[s, i]
                                 dist = np.sqrt(vx * vx + vy * vy) + eps
-                                align = (vx * NX[s, i] + vy * NY[s, i]) / dist
+                                if NX[s, i] == 0.0 and NY[s, i] == 0.0:
+                                    align = np.float32(1.0)  # zero normal: all-around sensing
+                                else:
+                                    align = (vx * NX[s, i] + vy * NY[s, i]) / dist
                                 sig = max(np.float32(0.0), align) * max(np.float32(0.0), np.float32(1.0) - dist / sr)
                                 if sig > sig_max[i]:
                                     sig_max[i] = sig
@@ -232,8 +247,8 @@ def _sense(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, fx, fy, g, cs, start, idx, 
 
 @nb.njit(cache=True)
 def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX, RY, NX, NY, ISB,
-                 NC, RAD, fx, fy, falive, ftimer, world_size, sense_r, food_regrow, min_age,
-                 max_age, repro_th, died, ready):
+                 NC, RAD, fx, fy, falive, ftimer, world_size, sense_r, sense_gain, food_regrow,
+                 min_age, max_age, repro_th, died, ready):
     """One tick of sensing, nerve net, propulsion, metabolism, eating, health and
     death checks, for organisms in slot order `order` (eating contention follows that order).
     Sets died[k] / ready[k] (alive and able to reproduce) per position k."""
@@ -241,6 +256,8 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
     g, cs, start, idx = _food_grid(fx, fy, falive, world_size, sense_r)
     ext_all = _sense(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, fx, fy, g, cs, start, idx,
                      sense_r, width)
+    if sense_gain != 1.0:
+        ext_all *= np.float32(sense_gain)
     new_act = np.zeros(width, np.float32)
     for k in range(len(order)):
         s = order[k]
@@ -356,8 +373,11 @@ class EmbodiedWorld:
         self.total_births = 0
         self.total_deaths = 0
 
-        self.fx = self.rng.uniform(3.0, WORLD_SIZE - 3.0, N_FOOD).astype(np.float32)
-        self.fy = self.rng.uniform(3.0, WORLD_SIZE - 3.0, N_FOOD).astype(np.float32)
+        k = FOOD_PATCHES
+        self.px = self.rng.uniform(20.0, WORLD_SIZE - 20.0, k)
+        self.py = self.rng.uniform(20.0, WORLD_SIZE - 20.0, k)
+        self.ptimer = self.rng.integers(1, FOOD_PATCH_LIFE + 1, k)
+        self.fx, self.fy = self._place_food(N_FOOD)
         self.falive = np.ones(N_FOOD, dtype=np.bool_)
         self.ftimer = np.zeros(N_FOOD, dtype=np.int32)
 
@@ -454,6 +474,18 @@ class EmbodiedWorld:
         self.next_oid += 1
         self.orgs.append(org)
 
+    def _place_food(self, n):
+        """Positions for n new food items: uniform, or around random patch centres."""
+        if FOOD_PATCHES == 0:
+            fx = self.rng.uniform(3.0, WORLD_SIZE - 3.0, n).astype(np.float32)
+            fy = self.rng.uniform(3.0, WORLD_SIZE - 3.0, n).astype(np.float32)
+            return fx, fy
+        p = self.rng.integers(0, FOOD_PATCHES, n)
+        fx = self.px[p] + self.rng.normal(0.0, FOOD_PATCH_SD, n)
+        fy = self.py[p] + self.rng.normal(0.0, FOOD_PATCH_SD, n)
+        lo, hi = 3.0, WORLD_SIZE - 3.0
+        return np.clip(fx, lo, hi).astype(np.float32), np.clip(fy, lo, hi).astype(np.float32)
+
     def _food_snapshot(self):
         g, cs, start, idx = _food_grid(self.fx, self.fy, self.falive, WORLD_SIZE, SENSE_R)
         return g, cs, start, idx
@@ -482,7 +514,7 @@ class EmbodiedWorld:
                      b["turn"], b["age"],
                      b["repro_cd"], b["eaten"], self._act, self._W, self._rx, self._ry, self._nx,
                      self._ny, self._isb, self._nc, self._rad, self.fx, self.fy,
-                     self.falive, self.ftimer, WORLD_SIZE, SENSE_R, FOOD_REGROW, MIN_AGE,
+                     self.falive, self.ftimer, WORLD_SIZE, SENSE_R, SENSE_GAIN, FOOD_REGROW, MIN_AGE,
                      MAX_AGE, REPRO_TH, died, ready)
 
         survivors = []
@@ -526,12 +558,18 @@ class EmbodiedWorld:
         while len(self.orgs) < N_MIN:
             self._spawn_random()
 
-        # Food regrowth
+        # Patch relocation, then food regrowth
+        if FOOD_PATCHES:
+            self.ptimer -= 1
+            moved = np.flatnonzero(self.ptimer <= 0)
+            if len(moved):
+                self.px[moved] = self.rng.uniform(20.0, WORLD_SIZE - 20.0, len(moved))
+                self.py[moved] = self.rng.uniform(20.0, WORLD_SIZE - 20.0, len(moved))
+                self.ptimer[moved] = FOOD_PATCH_LIFE
         dead_f = np.flatnonzero(~self.falive)
         if len(dead_f) > 0:
             self.ftimer[dead_f] -= 1
             respawn = dead_f[self.ftimer[dead_f] <= 0]
             if len(respawn) > 0:
-                self.fx[respawn] = self.rng.uniform(3.0, WORLD_SIZE - 3.0, len(respawn)).astype(np.float32)
-                self.fy[respawn] = self.rng.uniform(3.0, WORLD_SIZE - 3.0, len(respawn)).astype(np.float32)
+                self.fx[respawn], self.fy[respawn] = self._place_food(len(respawn))
                 self.falive[respawn] = True

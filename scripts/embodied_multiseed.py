@@ -73,6 +73,8 @@ def main():
     ap.add_argument("--out", default="results/embodied_10seed")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="override a numeric src.embodied constant for this run (repeatable)")
+    ap.add_argument("--sense-off-at", type=int, default=0, metavar="TICK",
+                    help="set SENSE_GAIN=0 from this tick on (acute food-sensing ablation); 0 = never")
     a = ap.parse_args()
     for kv in a.set:
         name, val = kv.split("=", 1)
@@ -87,10 +89,14 @@ def main():
     n_init = len(w.orgs)
 
     deaths, snaps = [], []
+    dead_eaten = 0  # food eaten by organisms that have died, for the world-wide intake count
     t0 = time.time()
     for t in range(1, a.ticks + 1):
+        if a.sense_off_at and t == a.sense_off_at:
+            E.SENSE_GAIN = 0.0
         w.step()
         for o in w.last_deaths:
+            dead_eaten += o.eaten
             rec = org_record(o)
             rec["tick"] = t
             rec["cause"] = "starvation" if o.hp <= 0.0 else "old_age"
@@ -98,15 +104,17 @@ def main():
             deaths.append(rec)
         if t % a.snap == 0:
             snaps.append(dict(tick=t, births=w.total_births, deaths=w.total_deaths, abio=STATE["abio"],
-                              food_alive=int(w.falive.sum()), orgs=[org_record(o) for o in w.orgs]))
+                              food_alive=int(w.falive.sum()),
+                              eaten_total=dead_eaten + sum(o.eaten for o in w.orgs), orgs=[org_record(o) for o in w.orgs]))
             if t % (a.snap * 20) == 0:
                 gens = [o.gen for o in w.orgs]
                 print(f"seed {a.seed} t={t} pop={len(w.orgs)} gen_max={max(gens)} births={w.total_births} "
                       f"abio={STATE['abio']} {time.time() - t0:.0f}s", flush=True)
 
-    meta = dict(seed=a.seed, ticks=a.ticks, snap=a.snap, n_init=n_init, wall_s=time.time() - t0,
+    meta = dict(seed=a.seed, ticks=a.ticks, snap=a.snap, sense_off_at=a.sense_off_at, n_init=n_init, wall_s=time.time() - t0,
                 constants={k: getattr(E, k) for k in ["WORLD_SIZE", "N_FOOD", "FOOD_REGROW", "N_MAX", "N_MIN",
-                                                       "MIN_AGE", "MAX_AGE", "REPRO_TH", "REPRO_COST", "REPRO_CD"]})
+                                                       "MIN_AGE", "MAX_AGE", "REPRO_TH", "REPRO_COST", "REPRO_CD",
+                                                       "SENSE_GAIN", "FOOD_PATCHES", "FOOD_PATCH_SD", "FOOD_PATCH_LIFE"]})
     with open(out / f"seed{a.seed}.json", "w") as f:
         json.dump(dict(meta=meta, snaps=snaps, deaths=deaths), f)
     print(f"seed {a.seed} done {meta['wall_s']:.0f}s", flush=True)

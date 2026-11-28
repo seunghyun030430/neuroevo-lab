@@ -23,6 +23,19 @@ uv run python scripts/embodied_multiseed.py --seed 0 --ticks 40000 --out results
 seq 0 9 | xargs -P 6 -I{} uv run python scripts/embodied_multiseed.py --seed {} --ticks 40000 --out results/embodied_run
 ```
 
+## 먹이 감각 차단 대조군
+
+`--set SENSE_GAIN=0`은 처음부터 감각 없이 진화시킨다(만성). `--sense-off-at TICK`은 그 틱부터 감각을 끊는다(급성).
+
+```bash
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_v2/normal
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_v2/acute --sense-off-at 40001
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 500 --out results/sense_ablation_v2/chronic --set SENSE_GAIN=0
+uv run python scripts/sense_ablation_analyze.py --dir results/sense_ablation_v2
+```
+
+덩어리 먹이는 세 실행에 `--set FOOD_PATCHES=8`을 더하고 `--out`을 `results/sense_ablation_patch8_v2/...`로 바꾼다.
+
 ## 수렴 분석
 
 ```bash

@@ -217,7 +217,7 @@
     <h3>How it works</h3>
     <ul>
       <li><strong>Body</strong>: a 15-parameter genome grows each organism from one cell into up to 20 cells.</li>
-      <li><strong>Sensing</strong>: boundary cells sense food within 9 units along their outward normal; walls within 4 units inhibit them.</li>
+      <li><strong>Sensing</strong>: boundary cells sense food within 9 units along their outward normal (all around for a cell whose exposed sides cancel out, such as a lone cell); walls within 4 units inhibit them.</li>
       <li><strong>Nerve net</strong>: each tick, <code>a = tanh(W·a + input)</code>. Adjacent cells connect with <code>w = uᵢ·vⱼ</code>.</li>
       <li><strong>Movement</strong>: every cell pushes forward by <code>(a + 1) / 2</code>; a left–right imbalance turns the body.</li>
       <li><strong>Eating</strong>: touching food while a boundary cell has activity above −0.1 gives +0.22 energy.</li>
@@ -333,11 +333,12 @@ function developBody(dna) {
     for (const [dy, dx] of NBRS) {
       const yy = cells[i].gy + dy, xx = cells[i].gx + dx;
       if (yy < 0 || yy >= BODY_GRID || xx < 0 || xx >= BODY_GRID || !alive[yy * BODY_GRID + xx]) {
-        ox += dx; oy -= dy;
+        isB[i] = 1; ox += dx; oy -= dy;
       }
     }
+    // Exposed sides that cancel out leave a zero normal: that cell senses all around
     const nm = Math.hypot(ox, oy);
-    if (nm > 1e-6) { isB[i] = 1; nx[i] = ox / nm; ny[i] = oy / nm; }
+    if (nm > 1e-6) { nx[i] = ox / nm; ny[i] = oy / nm; }
   }
   const edges = [];
   for (let i = 0; i < n; i++) {
@@ -428,7 +429,7 @@ function stepWorld() {
         if (!b.isB[i]) continue;
         const vx = bfX - b.rx[i], vy = bfY - b.ry[i];
         const dist = Math.hypot(vx, vy) + 1e-4;
-        const align = (vx * b.nx[i] + vy * b.ny[i]) / dist;
+        const align = (b.nx[i] === 0 && b.ny[i] === 0) ? 1 : (vx * b.nx[i] + vy * b.ny[i]) / dist;
         if (align > 0) {
           const sig = align * Math.max(0, 1 - dist / senseR) * 1.4;
           if (sig > ext[i]) ext[i] = sig;
