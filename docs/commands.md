@@ -36,6 +36,14 @@ uv run python scripts/sense_ablation_analyze.py --dir results/sense_ablation_v2
 
 덩어리 먹이는 세 실행에 `--set FOOD_PATCHES=8`을 더하고 `--out`을 `results/sense_ablation_patch8_v2/...`로 바꾼다.
 
+## 고립 주성 검정
+
+진화한 유전체를 먹이 하나 옆에 두고 감각 켬 · 끔 회전 · 섭취를 비교한다. `--gain -1`은 신호 부호를 뒤집는다.
+
+```bash
+uv run python scripts/taxis_assay.py --runs results/sense_ablation_v2 results/sense_ablation_patch8_v2
+```
+
 ## 수렴 분석
 
 ```bash
