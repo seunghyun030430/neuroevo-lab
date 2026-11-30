@@ -57,6 +57,13 @@ uv run python scripts/cell_cap_analyze.py --dir results/cell_cap
 
 덩어리 먹이는 `--set FOOD_PATCHES=8`을 더하고 `--out`을 `results/cell_cap/patch8/capN`으로 바꾼다.
 
+장기 진화 결과의 몸 · 행동 패턴은 따로 본다.
+
+```bash
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 120000 --snap 2000 --out results/evo_free/uniform
+uv run python scripts/body_pattern_analyze.py --dir results/evo_free/uniform
+```
+
 ## 수렴 분석
 
 ```bash

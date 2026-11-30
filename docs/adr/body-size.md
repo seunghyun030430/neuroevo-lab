@@ -1,8 +1,8 @@
 # 몸 크기: 세포 수 상한
 
-- 상태: 채택. 기본값을 `BODY_MAX_CELLS = BODY_GRID * BODY_GRID`(81, 상한 없음)로 바꿨다. `--set BODY_MAX_CELLS=20`으로 이전 결과를 재현한다
+- 상태: 2차 결과. 기본값을 `BODY_MAX_CELLS = BODY_GRID * BODY_GRID`(81, 상한 없음)로 바꿨다. `--set BODY_MAX_CELLS=20`으로 이전 결과를 재현한다. 장기 진화에서 몸 폭이 격자 폭에 닿는다
 - 관련 코드: [src/embodied.py](../../src/embodied.py) (`BODY_MAX_CELLS`, `BODY_STEPS`, `BODY_GRID`, `build_organism`), [src/genome.py](../../src/genome.py) (`develop`)
-- 실행 · 분석: [scripts/embodied_multiseed.py](../../scripts/embodied_multiseed.py) (`--set BODY_MAX_CELLS=N`), [scripts/cell_cap_analyze.py](../../scripts/cell_cap_analyze.py)
+- 실행 · 분석: [scripts/embodied_multiseed.py](../../scripts/embodied_multiseed.py) (`--set BODY_MAX_CELLS=N`), [scripts/cell_cap_analyze.py](../../scripts/cell_cap_analyze.py), [scripts/body_pattern_analyze.py](../../scripts/body_pattern_analyze.py), [scripts/embodied_multiseed_analyze.py](../../scripts/embodied_multiseed_analyze.py), [scripts/taxis_assay.py](../../scripts/taxis_assay.py)
 - 관련 결정: [발달 레시피와 GRN](developmental-grn.md), [먹이 감각 차단 대조군](food-sensing.md)
 
 ## 맥락
@@ -77,7 +77,61 @@ seed마다 다른 크기로 갔다.
 - 이전 결과는 `--set BODY_MAX_CELLS=20`으로 재현한다
 - 뷰어도 같은 기본값을 쓴다
 
+## 2차 결과: 상한 없는 장기 진화
+
+- 조건: 새 기본값 × 고른 먹이 · 덩어리 먹이 × seed 10개 × 120000틱
+- 비교 구간: 90000–120000틱
+- 기준선: 무작위 유전체 2000개의 발생 몸
+- 수치 원자료: `results/evo_free/{uniform,patch8}/patterns.json`, `summary.json`, `results/evo_free/taxis/summary.json` (생성물, git 미추적)
+- 그림: `results/evo_free/{uniform,patch8}/bodies.png`
+
+몸은 좌우로 넓고 앞뒤로 짧아졌다.
+
+| 지표 | 무작위 유전체 | 고른 먹이 | 덩어리 먹이 |
+| --- | --- | --- | --- |
+| 길이 / 폭 | 1.02 | `0.46 ± 0.06` | `0.59 ± 0.03` |
+| 격자 폭 전체(9칸)를 채운 몸 비율 | 0.50 | `0.88 ± 0.04` | `0.79 ± 0.13` |
+| 평균 세포 수 | 31.9 | `19.6 ± 1.9` | `29.8 ± 2.8` |
+| 경계 세포 비율 | 0.63 | `0.84 ± 0.05` | `0.60 ± 0.03` |
+
+- 20개 실행 중 19개에서 폭이 길이보다 컸다
+- 몸 폭이 격자 폭에 닿았다. 세포 수 상한 대신 `BODY_GRID`가 묶인 제약이 됐다
+- 넓은 몸이 왜 유리한지는 확인하지 않았다
+
+고른 먹이에서 seed가 두 갈래로 갈렸다.
+
+- 큰 날개형(seed 0 · 1 · 9): 25–31세포, 경계 비율 0.6, 마지막 스냅샷 몸 모양 13–19종
+- 가는 막대형(seed 2 · 3 · 6 · 7 · 8): 14–15세포, 경계 비율 0.95–0.98, 몸 모양 54–129종
+- 막대형 여러 seed에서 한 칸 걸러 세포가 돋는 주기 무늬가 따로 나왔다
+- seed 1 · 5 · 9는 120000틱에도 세포 수가 줄고 있다. 평형이 아니다
+
+덩어리 먹이는 크고 빨리 도는 체제였다.
+
+- 굶어 죽는 비율: 고른 먹이 `0.09 ± 0.02`, 덩어리 먹이 `0.81 ± 0.03`
+- 사망 나이: `1524 ± 14`, `892 ± 50`
+- 최고 세대: `84 ± 0.3`, `128 ± 5`
+
+집단 안에서는 수렴하고 seed끼리는 다른 유전체로 갔다.
+
+- seed 안 유전체 퍼짐: 1.08(고른 먹이), 0.41(덩어리 먹이)
+- seed 평균 유전체 사이 거리: 5.4, 5.9. 무작위 유전체 쌍 거리 5.4와 같다
+- 마지막 스냅샷 창시 계통 수: 고른 먹이 1–2, 덩어리 먹이 10/10 seed에서 1
+
+돌연변이 크기 `sigma`는 출발값 0.2에서 모든 seed가 0.033–0.036으로 내려갔다.
+
+고립 주성 검정에서 먹이 쪽 회전(감각 켬 − 끔)이 무작위 유전체보다 컸다.
+
+- 고른 먹이 `+0.42 ± 0.02`, 덩어리 먹이 `+0.60 ± 0.02`, 무작위 유전체 `+0.17 ± 0.01`
+- 50틱 안 섭취 차이: 고른 먹이 `+0.002 ± 0.001`, 덩어리 먹이 `+0.058 ± 0.028`
+- 상한 20 결과([먹이 감각](food-sensing.md))와는 몸 조건과 진화 길이가 달라 직접 비교하지 않는다
+
+죽은 개체 사이 순위 상관은 고른 먹이에서만 보였다.
+
+- 섭취율 대 세포 수: 고른 먹이 `0.32 ± 0.05`, 덩어리 먹이 `0.05 ± 0.01`
+- 섭취율 대 속도: `0.39 ± 0.07`, `0.07 ± 0.09`
+
 ## 다음 단계
 
-- 고른 먹이에서 크기가 평형에 이르는지 더 긴 실행(120000틱)으로 확인한다
+- 몸 격자(`BODY_GRID`)를 넓혀 폭 제약을 푼다
+- 고른 먹이에서 크기가 평형에 이르는지 더 긴 실행으로 확인한다
 - 감각 차단 대조군과 주성 검정을 새 기본값에서 다시 확인한다
