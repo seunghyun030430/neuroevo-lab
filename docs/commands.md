@@ -64,6 +64,18 @@ uv run python scripts/embodied_multiseed.py --seed 0 --ticks 120000 --snap 2000 
 uv run python scripts/body_pattern_analyze.py --dir results/evo_free/uniform
 ```
 
+## 생태 상호작용
+
+포식 · 접촉 · 서식지 분할 · 개체 감각은 `--set`으로 켠다. 포식은 접촉과 함께 켠다.
+
+```bash
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 60000 --snap 2000 --out results/ecology/pred_sense --set CONTACT=1 --set PREDATION=1 --set SENSE_ORG_GAIN=1.0
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 60000 --snap 2000 --out results/ecology/split --set FOOD_PATCHES=8 --set FOOD_SPLIT=1
+uv run python scripts/ecology_analyze.py --dir results/ecology
+```
+
+기준 조건은 `--out results/ecology/base`로 `--set` 없이 돌린다.
+
 ## 수렴 분석
 
 ```bash

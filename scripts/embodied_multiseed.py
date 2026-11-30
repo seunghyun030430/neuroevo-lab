@@ -55,6 +55,7 @@ def org_record(org):
     ticks = max(org.age, 1)
     return dict(
         oid=org.oid, root=int(org.genome.root), gen=org.gen, age=org.age, energy=round(org.energy, 4),
+        x=round(org.x, 2), y=round(org.y, 2), n_kills=org.n_kills,
         hp=round(org.hp, 4), eaten=org.eaten, n_children=org.n_children,
         n_cells=n, n_boundary=int(org.is_boundary.sum()), radius=round(org.radius, 4),
         n_edges=int((w != 0).sum()), w_pos=float(w[w > 0].sum()), w_neg=float(w[w < 0].sum()),
@@ -99,11 +100,11 @@ def main():
             dead_eaten += o.eaten
             rec = org_record(o)
             rec["tick"] = t
-            rec["cause"] = "starvation" if o.hp <= 0.0 else "old_age"
+            rec["cause"] = o.cause
             rec.pop("body"); rec.pop("dna")
             deaths.append(rec)
         if t % a.snap == 0:
-            snaps.append(dict(tick=t, births=w.total_births, deaths=w.total_deaths, abio=STATE["abio"],
+            snaps.append(dict(tick=t, births=w.total_births, deaths=w.total_deaths, kills=w.total_kills, abio=STATE["abio"],
                               food_alive=int(w.falive.sum()),
                               eaten_total=dead_eaten + sum(o.eaten for o in w.orgs), orgs=[org_record(o) for o in w.orgs]))
             if t % (a.snap * 20) == 0:
@@ -114,7 +115,9 @@ def main():
     meta = dict(seed=a.seed, ticks=a.ticks, snap=a.snap, sense_off_at=a.sense_off_at, n_init=n_init, wall_s=time.time() - t0,
                 constants={k: getattr(E, k) for k in ["BODY_MAX_CELLS", "BODY_STEPS", "WORLD_SIZE", "N_FOOD", "FOOD_REGROW", "N_MAX", "N_MIN",
                                                        "MIN_AGE", "MAX_AGE", "REPRO_TH", "REPRO_COST", "REPRO_CD",
-                                                       "SENSE_GAIN", "FOOD_PATCHES", "FOOD_PATCH_SD", "FOOD_PATCH_LIFE"]})
+                                                       "SENSE_GAIN", "FOOD_PATCHES", "FOOD_PATCH_SD", "FOOD_PATCH_LIFE",
+                                                       "FOOD_SPLIT", "SENSE_ORG_GAIN", "CONTACT", "PREDATION", "PRED_RATIO",
+                                                       "PRED_GAIN_PER_CELL"]})
     with open(out / f"seed{a.seed}.json", "w") as f:
         json.dump(dict(meta=meta, snaps=snaps, deaths=deaths), f)
     print(f"seed {a.seed} done {meta['wall_s']:.0f}s", flush=True)

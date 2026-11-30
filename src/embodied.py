@@ -54,6 +54,24 @@ SENSE_GAIN = 1.0          # food-signal multiplier; 0 cuts food sensing (ablatio
 # the body midline, so a stimulus on the left speeds the right-side cilia and turns the body
 # toward it (Braitenberg vehicle 2b). 0 = same-side delivery, where food turns the body away.
 SENSE_CROSS = 1
+# Habitat split. 1: half the food grows uniformly over the left half of the world, the other
+# half in FOOD_PATCHES moving patches whose centres stay in the right half (needs FOOD_PATCHES).
+FOOD_SPLIT = 0
+# Organism sensing. Boundary cells also sense other organisms within SENSE_R (as points at their
+# centres, with the same alignment and distance falloff as food). Each neighbour counts with its
+# relative size (n_other - n_self) / (n_other + n_self): + larger, - smaller. A cell scales the
+# summed signal by its own developmental state u, so the sign of u decides approach or avoidance.
+# SENSE_ORG_GAIN multiplies the signal; 0 = off.
+SENSE_ORG_GAIN = 0.0
+# Contact. 1: overlapping bodies (circles of the body radius) push apart after moving; the body
+# with fewer cells moves more.
+CONTACT = 0
+# Predation. 1: an organism whose mouth is open (boundary activity > -0.1, the eating gate) and
+# that touches one with at most 1 / PRED_RATIO of its cells kills it and gains
+# PRED_GAIN_PER_CELL energy per prey cell. At most one kill per predator per tick.
+PREDATION = 0
+PRED_RATIO = 1.5
+PRED_GAIN_PER_CELL = 0.01
 
 # Per-tick state that the kernel reads and writes. Stored in world slot arrays while an
 # organism is alive in a world, in the organism itself otherwise.
@@ -107,6 +125,8 @@ class Organism:
         # mirror[i]: index of the cell mirrored across the midline (i itself when unpaired)
         self.mirror = np.arange(len(self.u), dtype=np.int64) if mirror is None else mirror
         self._act = np.zeros(len(self.u), np.float32) if act is None else act
+        self.n_kills = 0
+        self.cause = None   # set at death: "starvation", "old_age" or "predation"
 
     @property
     def act(self):
@@ -258,18 +278,159 @@ def _sense(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, fx, fy, g, cs, start, idx, 
 
 
 @nb.njit(cache=True)
+def _sense_orgs(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, U, world_size, sense_r, width):
+    """Boundary-cell signals from other organisms at tick-start positions: for cell i, 1.4 * u_i *
+    clip(sum over organisms within sense_r of rel * max(0, align) * max(0, 1 - dist / sense_r),
+    -1, 1), where rel = (n_other - n_self) / (n_other + n_self) and align is as for food."""
+    n_org = len(order)
+    ox = np.empty(n_org, np.float32)
+    oy = np.empty(n_org, np.float32)
+    for k in range(n_org):
+        ox[k] = X[order[k]]
+        oy[k] = Y[order[k]]
+    g, cs, start, idx = _food_grid(ox, oy, np.ones(n_org, np.bool_), world_size, sense_r)
+    ext = np.zeros((n_org, width), np.float32)
+    acc = np.zeros(width, np.float32)
+    r2 = sense_r * sense_r
+    sr = np.float32(sense_r)
+    eps = np.float32(1e-4)
+    for k in range(n_org):
+        s = order[k]
+        n = NC[s]
+        ch = np.float32(math.cos(HD[s]))
+        sh = np.float32(math.sin(HD[s]))
+        acc[:] = 0.0
+        gx = min(g - 1, max(0, int(ox[k] / cs)))
+        gy = min(g - 1, max(0, int(oy[k] / cs)))
+        for cy in range(max(0, gy - 1), min(g, gy + 2)):
+            for cx in range(max(0, gx - 1), min(g, gx + 2)):
+                c = cy * g + cx
+                for jj in range(start[c], start[c + 1]):
+                    j = idx[jj]
+                    if j == k:
+                        continue
+                    dx = ox[j] - ox[k]
+                    dy = oy[j] - oy[k]
+                    if dx * dx + dy * dy < r2:
+                        nj = NC[order[j]]
+                        rel = np.float32((nj - n) / (nj + n))
+                        if rel == 0.0:
+                            continue
+                        bf_y = dx * ch + dy * sh
+                        bf_x = dx * sh - dy * ch
+                        for i in range(n):
+                            if ISB[s, i]:
+                                vx = bf_x - RX[s, i]
+                                vy = bf_y - RY[s, i]
+                                dist = np.sqrt(vx * vx + vy * vy) + eps
+                                if NX[s, i] == 0.0 and NY[s, i] == 0.0:
+                                    align = np.float32(1.0)
+                                else:
+                                    align = (vx * NX[s, i] + vy * NY[s, i]) / dist
+                                acc[i] += rel * max(np.float32(0.0), align) * max(np.float32(0.0), np.float32(1.0) - dist / sr)
+        for i in range(n):
+            if ISB[s, i]:
+                ext[k, i] = np.float32(1.4) * U[s, i] * min(np.float32(1.0), max(np.float32(-1.0), acc[i]))
+    return ext
+
+
+@nb.njit(cache=True)
+def _contact(order, X, Y, RAD, NC, EN, mouth, died, ready, killer, contact, predation, pred_ratio,
+             gain_per_cell, world_size):
+    """Body contact after moving, for living organisms in slot order. Predation first: in order,
+    an organism with an open mouth kills the first touching organism with at most 1 / pred_ratio
+    of its cells (killer[j] = k) and gains gain_per_cell energy per prey cell. Then, if contact,
+    each overlapping pair (circles of the body radius) is pushed apart once, the body with fewer
+    cells moving more, and kept inside the world."""
+    n_org = len(order)
+    if n_org == 0 or (not contact and not predation):
+        return
+    ox = np.empty(n_org, np.float32)
+    oy = np.empty(n_org, np.float32)
+    r_max = 0.0
+    for k in range(n_org):
+        ox[k] = X[order[k]]
+        oy[k] = Y[order[k]]
+        r_max = max(r_max, RAD[order[k]])
+    g, cs, start, idx = _food_grid(ox, oy, np.ones(n_org, np.bool_), world_size, max(2.0 * r_max, 1.0))
+    if predation:
+        for k in range(n_org):
+            if died[k] or not mouth[k]:
+                continue
+            s = order[k]
+            gx = min(g - 1, max(0, int(ox[k] / cs)))
+            gy = min(g - 1, max(0, int(oy[k] / cs)))
+            done = False
+            for cy in range(max(0, gy - 1), min(g, gy + 2)):
+                for cx in range(max(0, gx - 1), min(g, gx + 2)):
+                    c = cy * g + cx
+                    for jj in range(start[c], start[c + 1]):
+                        j = idx[jj]
+                        if done or j == k or died[j]:
+                            continue
+                        t = order[j]
+                        if NC[s] < pred_ratio * NC[t]:
+                            continue
+                        dx = X[t] - X[s]
+                        dy = Y[t] - Y[s]
+                        rr = RAD[s] + RAD[t]
+                        if dx * dx + dy * dy < rr * rr:
+                            died[j] = True
+                            ready[j] = False
+                            killer[j] = k
+                            EN[s] = min(1.0, EN[s] + gain_per_cell * NC[t])
+                            done = True
+    if contact:
+        for k in range(n_org):
+            if died[k]:
+                continue
+            s = order[k]
+            gx = min(g - 1, max(0, int(ox[k] / cs)))
+            gy = min(g - 1, max(0, int(oy[k] / cs)))
+            for cy in range(max(0, gy - 1), min(g, gy + 2)):
+                for cx in range(max(0, gx - 1), min(g, gx + 2)):
+                    c = cy * g + cx
+                    for jj in range(start[c], start[c + 1]):
+                        j = idx[jj]
+                        if j <= k or died[j]:
+                            continue
+                        t = order[j]
+                        dx = X[t] - X[s]
+                        dy = Y[t] - Y[s]
+                        d = math.sqrt(dx * dx + dy * dy)
+                        overlap = RAD[s] + RAD[t] - d
+                        if overlap <= 0.0:
+                            continue
+                        if d < 1e-9:
+                            ux, uy = 1.0, 0.0
+                        else:
+                            ux, uy = dx / d, dy / d
+                        share_s = NC[t] / (NC[s] + NC[t])   # fewer cells -> larger share
+                        ms = RAD[s] + 0.5
+                        mt = RAD[t] + 0.5
+                        X[s] = min(max(X[s] - ux * overlap * share_s, ms), world_size - ms)
+                        Y[s] = min(max(Y[s] - uy * overlap * share_s, ms), world_size - ms)
+                        X[t] = min(max(X[t] + ux * overlap * (1.0 - share_s), mt), world_size - mt)
+                        Y[t] = min(max(Y[t] + uy * overlap * (1.0 - share_s), mt), world_size - mt)
+
+
+@nb.njit(cache=True)
 def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX, RY, NX, NY, ISB,
                  MIR, sense_cross, NC, RAD, fx, fy, falive, ftimer, world_size, sense_r, sense_gain, food_regrow,
-                 min_age, max_age, repro_th, died, ready):
+                 min_age, max_age, repro_th, died, ready, U, sense_org_gain, mouth):
     """One tick of sensing, nerve net, propulsion, metabolism, eating, health and
     death checks, for organisms in slot order `order` (eating contention follows that order).
-    Sets died[k] / ready[k] (alive and able to reproduce) per position k."""
+    Sets died[k] / ready[k] (alive and able to reproduce) and mouth[k] (eating gate open) per
+    position k. Organism signals (sense_org_gain != 0) add to food signals before the wall cue."""
     width = ACT.shape[1]
     g, cs, start, idx = _food_grid(fx, fy, falive, world_size, sense_r)
     ext_all = _sense(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, fx, fy, g, cs, start, idx,
                      sense_r, width)
     if sense_gain != 1.0:
         ext_all *= np.float32(sense_gain)
+    if sense_org_gain != 0.0:
+        ext_all += np.float32(sense_org_gain) * _sense_orgs(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, U,
+                                                            world_size, sense_r, width)
     new_act = np.zeros(width, np.float32)
     crossed = np.zeros(width, np.float32)
     for k in range(len(order)):
@@ -337,7 +498,8 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
         energy = EN[s] - cost
 
         # 5. Eating on contact (lowest-index food still uneaten) if boundary activity > -0.1
-        if not has_b or bmax > -0.1:
+        mouth[k] = (not has_b) or bmax > -0.1
+        if mouth[k]:
             eat_r2 = (RAD[s] + 0.65) ** 2
             x32 = np.float32(x)
             y32 = np.float32(y)
@@ -393,10 +555,13 @@ class EmbodiedWorld:
         self.total_deaths = 0
 
         k = FOOD_PATCHES
-        self.px = self.rng.uniform(20.0, WORLD_SIZE - 20.0, k)
+        if FOOD_SPLIT and k == 0:
+            raise ValueError("FOOD_SPLIT needs FOOD_PATCHES > 0")
+        self.px = self.rng.uniform(*self._patch_x_range(), k)
         self.py = self.rng.uniform(20.0, WORLD_SIZE - 20.0, k)
         self.ptimer = self.rng.integers(1, FOOD_PATCH_LIFE + 1, k)
-        self.fx, self.fy = self._place_food(N_FOOD)
+        self.fx, self.fy = self._place_food(np.arange(N_FOOD))
+        self.total_kills = 0
         self.falive = np.ones(N_FOOD, dtype=np.bool_)
         self.ftimer = np.zeros(N_FOOD, dtype=np.int32)
 
@@ -424,6 +589,7 @@ class EmbodiedWorld:
         self._ny = np.zeros((cap, w), np.float32)
         self._isb = np.zeros((cap, w), np.bool_)
         self._mir = np.zeros((cap, w), np.int64)
+        self._u = np.zeros((cap, w), np.float32)
         self._nc = np.zeros(cap, np.int64)
         self._rad = np.zeros(cap, np.float64)
         self._owner = [None] * cap
@@ -457,6 +623,8 @@ class EmbodiedWorld:
         self._isb[slot, :n] = org.is_boundary
         self._mir[slot] = 0
         self._mir[slot, :n] = org.mirror
+        self._u[slot] = 0.0
+        self._u[slot, :n] = org.u
         self._nc[slot] = n
         self._rad[slot] = org.radius
         self._owner[slot] = org
@@ -496,16 +664,36 @@ class EmbodiedWorld:
         self.next_oid += 1
         self.orgs.append(org)
 
-    def _place_food(self, n):
-        """Positions for n new food items: uniform, or around random patch centres."""
+    @staticmethod
+    def _patch_x_range():
+        """x range for patch centres: the right half under FOOD_SPLIT, else the whole world."""
+        return (WORLD_SIZE / 2.0 + 20.0 if FOOD_SPLIT else 20.0), WORLD_SIZE - 20.0
+
+    def _place_food(self, idx):
+        """Positions for the food items idx (re)growing now: uniform, around random patch
+        centres, or, under FOOD_SPLIT, uniform in the left half for the first N_FOOD // 2 items
+        and patchy in the right half for the rest."""
+        n = len(idx)
+        lo, hi = 3.0, WORLD_SIZE - 3.0
+        if FOOD_SPLIT:
+            half = WORLD_SIZE / 2.0
+            uni = idx < N_FOOD // 2
+            m = int(uni.sum())
+            fx = np.empty(n, np.float32)
+            fy = np.empty(n, np.float32)
+            fx[uni] = self.rng.uniform(lo, half, m)
+            fy[uni] = self.rng.uniform(lo, hi, m)
+            p = self.rng.integers(0, FOOD_PATCHES, n - m)
+            fx[~uni] = np.clip(self.px[p] + self.rng.normal(0.0, FOOD_PATCH_SD, n - m), half, hi)
+            fy[~uni] = np.clip(self.py[p] + self.rng.normal(0.0, FOOD_PATCH_SD, n - m), lo, hi)
+            return fx, fy
         if FOOD_PATCHES == 0:
-            fx = self.rng.uniform(3.0, WORLD_SIZE - 3.0, n).astype(np.float32)
-            fy = self.rng.uniform(3.0, WORLD_SIZE - 3.0, n).astype(np.float32)
+            fx = self.rng.uniform(lo, hi, n).astype(np.float32)
+            fy = self.rng.uniform(lo, hi, n).astype(np.float32)
             return fx, fy
         p = self.rng.integers(0, FOOD_PATCHES, n)
         fx = self.px[p] + self.rng.normal(0.0, FOOD_PATCH_SD, n)
         fy = self.py[p] + self.rng.normal(0.0, FOOD_PATCH_SD, n)
-        lo, hi = 3.0, WORLD_SIZE - 3.0
         return np.clip(fx, lo, hi).astype(np.float32), np.clip(fy, lo, hi).astype(np.float32)
 
     def _food_snapshot(self):
@@ -521,6 +709,14 @@ class EmbodiedWorld:
                       self._ry, self._nx, self._ny, self._isb, self.fx, self.fy, g, cs, start, idx,
                       SENSE_R, self._width)
 
+    def sense_orgs(self):
+        """Tick-start organism signals of self.orgs before SENSE_ORG_GAIN: row k, first len(org.u)
+        entries."""
+        self._sync()
+        order = np.array([o._slot for o in self.orgs], np.int64)
+        return _sense_orgs(order, self._buf["x"], self._buf["y"], self._buf["hd"], self._nc, self._rx,
+                           self._ry, self._nx, self._ny, self._isb, self._u, WORLD_SIZE, SENSE_R, self._width)
+
     # ---- tick --------------------------------------------------------------------------------
 
     def step(self):
@@ -531,18 +727,28 @@ class EmbodiedWorld:
         order = np.array([o._slot for o in orgs], np.int64)
         died = np.zeros(n_org, np.bool_)
         ready = np.zeros(n_org, np.bool_)
+        mouth = np.zeros(n_org, np.bool_)
+        killer = np.full(n_org, -1, np.int64)
         b = self._buf
         _tick_kernel(order, b["x"], b["y"], b["hd"], b["energy"], b["hp"], b["odo"],
                      b["turn"], b["age"],
                      b["repro_cd"], b["eaten"], self._act, self._W, self._rx, self._ry, self._nx,
                      self._ny, self._isb, self._mir, SENSE_CROSS, self._nc, self._rad, self.fx, self.fy,
                      self.falive, self.ftimer, WORLD_SIZE, SENSE_R, SENSE_GAIN, FOOD_REGROW, MIN_AGE,
-                     MAX_AGE, REPRO_TH, died, ready)
+                     MAX_AGE, REPRO_TH, died, ready, self._u, SENSE_ORG_GAIN, mouth)
+        _contact(order, b["x"], b["y"], self._rad, self._nc, b["energy"], mouth, died, ready, killer,
+                 CONTACT, PREDATION, PRED_RATIO, PRED_GAIN_PER_CELL, WORLD_SIZE)
 
         survivors = []
         self.last_deaths = []
         for k, org in enumerate(orgs):
             if died[k]:
+                if killer[k] >= 0:
+                    org.cause = "predation"
+                    orgs[killer[k]].n_kills += 1
+                    self.total_kills += 1
+                else:
+                    org.cause = "starvation" if org.hp <= 0.0 else "old_age"
                 self._unbind(org)
                 self.total_deaths += 1
                 self.last_deaths.append(org)
@@ -585,7 +791,7 @@ class EmbodiedWorld:
             self.ptimer -= 1
             moved = np.flatnonzero(self.ptimer <= 0)
             if len(moved):
-                self.px[moved] = self.rng.uniform(20.0, WORLD_SIZE - 20.0, len(moved))
+                self.px[moved] = self.rng.uniform(*self._patch_x_range(), len(moved))
                 self.py[moved] = self.rng.uniform(20.0, WORLD_SIZE - 20.0, len(moved))
                 self.ptimer[moved] = FOOD_PATCH_LIFE
         dead_f = np.flatnonzero(~self.falive)
@@ -593,5 +799,5 @@ class EmbodiedWorld:
             self.ftimer[dead_f] -= 1
             respawn = dead_f[self.ftimer[dead_f] <= 0]
             if len(respawn) > 0:
-                self.fx[respawn], self.fy[respawn] = self._place_food(len(respawn))
+                self.fx[respawn], self.fy[respawn] = self._place_food(respawn)
                 self.falive[respawn] = True

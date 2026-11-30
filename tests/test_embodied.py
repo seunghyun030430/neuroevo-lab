@@ -272,3 +272,120 @@ def test_crossed_wiring_turns_toward_food_on_the_left():
     w.fx[0], w.fy[0], w.falive[0] = 96.0 + 3.0, 96.0 + 3.0, True  # 45 degrees to the left
     w.step()
     assert org.hd > 0.0
+
+
+def _body_of_size(lo, hi, start=0):
+    for seed in range(start, start + 3000):
+        org = build_organism(0, random_genome(seed=seed), x=0.0, y=0.0, hd=0.0, energy=0.5)
+        if lo <= len(org.u) <= hi:
+            return seed
+    raise AssertionError("no body in range")
+
+
+def test_food_split_puts_uniform_food_left_and_patches_right(monkeypatch):
+    import src.embodied as E
+    monkeypatch.setattr(E, "FOOD_PATCHES", 4)
+    monkeypatch.setattr(E, "FOOD_SPLIT", 1)
+    monkeypatch.setattr(E, "FOOD_PATCH_LIFE", 50)
+    w = EmbodiedWorld(seed=2, n_init=0)
+    half = E.WORLD_SIZE / 2
+    for _ in range(2):
+        first = np.arange(E.N_FOOD) < E.N_FOOD // 2
+        assert (w.fx[first] < half).all() and (w.fx[~first] >= half).all()
+        assert (w.px > half).all()
+        d = np.hypot(w.fx[~first, None] - w.px[None, :], w.fy[~first, None] - w.py[None, :]).min(axis=1)
+        assert (d < 4 * E.FOOD_PATCH_SD).mean() > 0.99
+        for _ in range(60):
+            w.step()  # centres jump, still in the right half
+        w.falive[:] = False
+        w.ftimer[:] = 1
+        w.step()  # everything regrows
+
+
+def test_food_split_needs_patches(monkeypatch):
+    import src.embodied as E
+    monkeypatch.setattr(E, "FOOD_SPLIT", 1)
+    with pytest.raises(ValueError):
+        EmbodiedWorld(seed=0, n_init=0)
+
+
+def test_contact_pushes_overlapping_bodies_apart_lighter_moves_more(monkeypatch):
+    import src.embodied as E
+    monkeypatch.setattr(E, "CONTACT", 1)
+    big = build_organism(0, random_genome(seed=_body_of_size(30, 60)), x=96.0, y=96.0, hd=0.0, energy=0.5)
+    small = build_organism(1, random_genome(seed=_body_of_size(4, 10)), x=96.3, y=96.0, hd=0.0, energy=0.5)
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.falive[:] = False
+    w.ftimer[:] = 10 ** 9
+    w.orgs = [big, small]
+    w.next_oid = 2
+    w.step()
+    d = math.hypot(big.x - small.x, big.y - small.y)
+    assert d >= big.radius + small.radius - 1e-6
+    # without contact the same pair stays overlapped
+    monkeypatch.setattr(E, "CONTACT", 0)
+    big2 = build_organism(0, big.genome, x=96.0, y=96.0, hd=0.0, energy=0.5)
+    small2 = build_organism(1, small.genome, x=96.3, y=96.0, hd=0.0, energy=0.5)
+    w2 = EmbodiedWorld(seed=3, n_init=0)
+    w2.falive[:] = False
+    w2.ftimer[:] = 10 ** 9
+    w2.orgs = [big2, small2]
+    w2.step()
+    assert math.hypot(big2.x - small2.x, big2.y - small2.y) < big2.radius + small2.radius
+    # the lighter body took most of the displacement
+    assert math.hypot(small.x - small2.x, small.y - small2.y) > math.hypot(big.x - big2.x, big.y - big2.y)
+
+
+def test_predation_kills_touching_smaller_prey_and_feeds_the_predator(monkeypatch):
+    import src.embodied as E
+    monkeypatch.setattr(E, "PREDATION", 1)
+    pred_seed, prey_seed = _body_of_size(30, 60), _body_of_size(4, 10)
+    for prey_x, killed in ((96.3, True), (130.0, False)):
+        pred = build_organism(0, random_genome(seed=pred_seed), x=96.0, y=96.0, hd=0.0, energy=0.5)
+        prey = build_organism(1, random_genome(seed=prey_seed), x=prey_x, y=96.0, hd=0.0, energy=0.5)
+        w = EmbodiedWorld(seed=3, n_init=0)
+        w.falive[:] = False
+        w.ftimer[:] = 10 ** 9
+        w.orgs = [pred, prey]
+        w.next_oid = 2
+        e0 = pred.energy
+        w.step()
+        if not pred.act[pred.is_boundary].max() > -0.1:
+            continue  # mouth closed this tick: nothing to check
+        assert (prey not in w.orgs) == killed
+        if killed:
+            assert prey.cause == "predation" and pred.n_kills == 1 and w.total_kills == 1
+            assert pred.energy > e0  # gained more than the tick's metabolic cost
+        else:
+            assert pred.n_kills == 0
+
+
+def test_no_predation_between_similar_sizes(monkeypatch):
+    import src.embodied as E
+    monkeypatch.setattr(E, "PREDATION", 1)
+    seed = _body_of_size(20, 40)
+    a = build_organism(0, random_genome(seed=seed), x=96.0, y=96.0, hd=0.0, energy=0.5)
+    b = build_organism(1, random_genome(seed=seed), x=96.2, y=96.0, hd=math.pi, energy=0.5)
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.falive[:] = False
+    w.ftimer[:] = 10 ** 9
+    w.orgs = [a, b]
+    w.step()
+    assert a in w.orgs and b in w.orgs and w.total_kills == 0
+
+
+def test_organism_signal_sign_follows_relative_size_and_cell_u():
+    small = build_organism(0, random_genome(seed=_body_of_size(4, 10)), x=96.0, y=96.0, hd=0.0)
+    big = build_organism(1, random_genome(seed=_body_of_size(30, 60)), x=96.0 + 3.0, y=96.0 + 3.0, hd=0.0)
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.orgs = [small, big]
+    ext = w.sense_orgs()
+    n_s, n_b = len(small.u), len(big.u)
+    s_row, b_row = ext[0, :n_s], ext[1, :n_b]
+    # the small one sees a larger neighbour: signal sign = sign(u); the big one sees the opposite
+    seen_s = s_row != 0
+    seen_b = b_row != 0
+    assert seen_s.any() and seen_b.any()
+    assert np.all(np.sign(s_row[seen_s]) == np.sign(small.u[seen_s]))
+    assert np.all(np.sign(b_row[seen_b]) == -np.sign(big.u[seen_b]))
+    assert not ext[0, ~small.is_boundary].any() if (~small.is_boundary).any() else True

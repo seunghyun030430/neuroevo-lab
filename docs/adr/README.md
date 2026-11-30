@@ -12,3 +12,4 @@
 | [노화: 손상 누적 · 수리 · 분배](aging-damage.md) | 손상 누적 · 수리 투자 · 자손 손상 분배 유전자로 노화 창발을 시험했다가 종결 · 코드 제거 | Ackermann et al. (2007), Stewart et al. (2005), Wang et al. (2010), Proenca et al. (2019), Coelho et al. (2013) |
 | [먹이 감각 차단 대조군](food-sensing.md) | 감각 입력 교차 배선(`SENSE_CROSS`) 채택, `SENSE_GAIN` 차단 대조군, `FOOD_PATCHES` 이동하는 덩어리 먹이 | Braitenberg (1984), 학습 이득 주장 전 감각 기준선 확인 원칙([common.md](../../.claude/rules/common.md)) |
 | [몸 크기: 세포 수 상한](body-size.md) | 세포 수 상한 제거(`BODY_MAX_CELLS` = 격자 전체), 상한이 크기를 고정하고 분산 · 모양 다양성을 누름, 장기 진화에서 넓고 짧은 몸 · 격자 폭 제약 | 세포 수 상한 비교 실행([scripts/cell_cap_analyze.py](../../scripts/cell_cap_analyze.py)) |
+| [생태 상호작용: 포식 · 접촉 · 서식지 분할](ecology-interactions.md) | `PREDATION` · `CONTACT` · `FOOD_SPLIT` · `SENSE_ORG_GAIN` 스위치(기본 꺼짐), 크기 비 포식은 큰 단형으로 수렴 · 분할은 섞임 | Paine (1966), Brooks & Dodson (1965), Tews et al. (2004), Yaeger (1994) |
