@@ -112,7 +112,7 @@ def main():
                       f"abio={STATE['abio']} {time.time() - t0:.0f}s", flush=True)
 
     meta = dict(seed=a.seed, ticks=a.ticks, snap=a.snap, sense_off_at=a.sense_off_at, n_init=n_init, wall_s=time.time() - t0,
-                constants={k: getattr(E, k) for k in ["WORLD_SIZE", "N_FOOD", "FOOD_REGROW", "N_MAX", "N_MIN",
+                constants={k: getattr(E, k) for k in ["BODY_MAX_CELLS", "BODY_STEPS", "WORLD_SIZE", "N_FOOD", "FOOD_REGROW", "N_MAX", "N_MIN",
                                                        "MIN_AGE", "MAX_AGE", "REPRO_TH", "REPRO_COST", "REPRO_CD",
                                                        "SENSE_GAIN", "FOOD_PATCHES", "FOOD_PATCH_SD", "FOOD_PATCH_LIFE"]})
     with open(out / f"seed{a.seed}.json", "w") as f:

@@ -216,7 +216,7 @@
   <div class="help" id="help" hidden>
     <h3>How it works</h3>
     <ul>
-      <li><strong>Body</strong>: a 15-parameter genome grows each organism from one cell into up to 20 cells.</li>
+      <li><strong>Body</strong>: a 15-parameter genome grows each organism from one cell on a 9×9 grid; body size itself evolves.</li>
       <li><strong>Sensing</strong>: boundary cells sense food within 9 units along their outward normal (all around for a cell whose exposed sides cancel out, such as a lone cell); walls within 4 units inhibit them. Each sensor drives the mirror-image cell across the midline, so a stimulus on the left speeds the right-side cilia and turns the body toward it.</li>
       <li><strong>Nerve net</strong>: each tick, <code>a = tanh(W·a + input)</code>. Adjacent cells connect with <code>w = uᵢ·vⱼ</code>.</li>
       <li><strong>Movement</strong>: every cell pushes forward by <code>(a + 1) / 2</code>; a left–right imbalance turns the body.</li>
@@ -238,7 +238,7 @@
 
 <script>
 // Mirrors src/embodied.py (3x world, area-scaled food / population counts)
-const WORLD_SIZE = 192, BODY_GRID = 9, BODY_STEPS = 6, BODY_MAX_CELLS = 20, CELL_SCALE = 0.28;
+const WORLD_SIZE = 192, BODY_GRID = 9, BODY_STEPS = 6, BODY_MAX_CELLS = BODY_GRID * BODY_GRID, CELL_SCALE = 0.28;
 const N_FOOD = 1350, FOOD_REGROW = 70, N_MAX = 432, N_MIN = 72, N_INIT = 216;
 const MIN_AGE = 200, MAX_AGE = 1600, REPRO_TH = 0.85, REPRO_COST = 0.45, REPRO_CD = 140;
 const NBRS = [[-1,0],[1,0],[0,-1],[0,1]];

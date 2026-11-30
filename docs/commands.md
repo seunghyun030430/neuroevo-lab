@@ -46,6 +46,17 @@ uv run python scripts/sense_ablation_analyze.py --dir results/sense_ablation_x
 uv run python scripts/taxis_assay.py --runs results/sense_ablation_x results/sense_ablation_patch8_x
 ```
 
+## 세포 수 상한 비교
+
+`--set BODY_MAX_CELLS=N`으로 몸 세포 수 상한을 바꾼다. `81`은 9×9 격자 전체라 사실상 상한이 없다.
+
+```bash
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 1000 --out results/cell_cap/uniform/cap81 --set BODY_MAX_CELLS=81
+uv run python scripts/cell_cap_analyze.py --dir results/cell_cap
+```
+
+덩어리 먹이는 `--set FOOD_PATCHES=8`을 더하고 `--out`을 `results/cell_cap/patch8/capN`으로 바꾼다.
+
 ## 수렴 분석
 
 ```bash

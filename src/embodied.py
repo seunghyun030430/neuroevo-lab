@@ -21,7 +21,9 @@ from .genome import Genome, develop, mutate_genome, random_genome
 
 BODY_GRID = 9
 BODY_STEPS = 6
-BODY_MAX_CELLS = 20
+# No cap below the grid itself: body size evolves through upkeep / thrust / reach trade-offs
+# (docs/adr/body-size.md). --set BODY_MAX_CELLS=20 reproduces the earlier capped runs.
+BODY_MAX_CELLS = BODY_GRID * BODY_GRID
 CELL_SCALE = 0.28         # world units per body-grid cell
 
 # World is 3x the original 64 per side; food and population counts scale with area (x9)
