@@ -468,3 +468,82 @@ def test_yoked_hormone_uses_partner_state(monkeypatch):
     w.step()
     assert math.isclose(b_state, 1.0 - b.energy, abs_tol=0.01)
     assert math.isclose(a.hormone, 0.9 * h0 + gland * b_state, rel_tol=1e-5)
+
+
+def _two_body_world(pred_seed, prey_seed, prey_dx):
+    pred = build_organism(0, random_genome(seed=pred_seed), x=96.0, y=96.0, hd=0.0, energy=0.5)
+    prey = build_organism(1, random_genome(seed=prey_seed), x=96.0 + prey_dx, y=96.0, hd=0.0, energy=0.5)
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.falive[:] = False
+    w.ftimer[:] = 10 ** 9
+    w.orgs = [pred, prey]
+    w.next_oid = 2
+    return w, pred, prey
+
+
+@pytest.mark.parametrize("width,opt,killed", [(100.0, 0.35, True), (0.01, 0.35, False), (0.01, None, True)])
+def test_predation_kernel_kills_by_size_ratio(monkeypatch, width, opt, killed):
+    """Kernel rule: a flat kernel (wide) always kills a touching body; a sharp kernel kills only at
+    the optimal ratio (opt None: set to the actual prey / predator ratio)."""
+    import src.embodied as E
+    monkeypatch.setattr(E, "PREDATION", 2)
+    monkeypatch.setattr(E, "PRED_WIDTH", width)
+    pred_seed, prey_seed = _body_of_size(30, 60), _body_of_size(4, 10)
+    w, pred, prey = _two_body_world(pred_seed, prey_seed, 0.3)
+    monkeypatch.setattr(E, "PRED_OPT", len(prey.u) / len(pred.u) if opt is None else opt)
+    w.step()
+    if not pred.act[pred.is_boundary].max() > -0.1:
+        pytest.skip("mouth closed this tick")
+    assert (prey not in w.orgs) == killed
+
+
+def test_handling_time_shuts_the_mouth_after_a_kill(monkeypatch):
+    import src.embodied as E
+    monkeypatch.setattr(E, "PREDATION", 1)
+    monkeypatch.setattr(E, "PRED_HANDLE", 5)
+    w, pred, prey = _two_body_world(_body_of_size(30, 60), _body_of_size(4, 10), 0.3)
+    w.step()
+    if prey in w.orgs:
+        pytest.skip("mouth closed this tick")
+    assert pred.handle == 5
+    w.fx[0], w.fy[0], w.falive[0] = pred.x, pred.y, True      # food right under the predator
+    for _ in range(3):
+        w.fx[0], w.fy[0] = pred.x, pred.y
+        w.step()
+    assert pred.eaten == 0 and w.falive[0] and pred.handle == 2
+
+
+def test_diet_tradeoff_scales_food_energy(monkeypatch):
+    import src.embodied as E
+    gains = {}
+    for q in (0.0, 2.0):
+        monkeypatch.setattr(E, "DIET_Q", q)
+        for seed in range(50):
+            org = build_organism(0, random_genome(seed=seed), x=96.0, y=96.0, hd=0.0, energy=0.5)
+            w = EmbodiedWorld(seed=3, n_init=0)
+            w.falive[:] = False
+            w.ftimer[:] = 10 ** 9
+            w.fx[0], w.fy[0], w.falive[0] = 96.0, 96.0, True
+            w.orgs = [org]
+            w.next_oid = 1
+            w.step()
+            if org.eaten:
+                gains.setdefault(seed, {})[q] = org.energy
+                break
+    seed = next(s for s, g in gains.items() if len(g) == 2)
+    c = 1.0 / (1.0 + math.exp(-random_genome(seed=seed).diet))
+    # q = 2 keeps (1 - c)^2 of the food's 0.22
+    assert gains[seed][0.0] - gains[seed][2.0] == pytest.approx(0.22 * (1.0 - (1.0 - c) ** 2), abs=1e-6)
+
+
+def test_diet_mutates_without_changing_the_developmental_genes():
+    from src.genome import Genome, mutate_genome
+    g = random_genome(seed=4)
+    shifted = Genome(W=g.W.copy(), b=g.b.copy(), sigma=g.sigma, diet=g.diet + 1.3)
+    changed = 0
+    for s in range(200):
+        a, b = mutate_genome(g, seed=s), mutate_genome(shifted, seed=s)
+        assert np.array_equal(a.W, b.W) and np.array_equal(a.b, b.b) and a.sigma == b.sigma
+        assert b.diet - shifted.diet == pytest.approx(a.diet - g.diet)
+        changed += a.diet != g.diet
+    assert 40 < changed < 110     # p_mut 0.35 of 200

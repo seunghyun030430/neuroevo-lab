@@ -72,6 +72,21 @@ CONTACT = 0
 PREDATION = 0
 PRED_RATIO = 1.5
 PRED_GAIN_PER_CELL = 0.01
+# PREDATION = 2: size-structured kernel instead of the step rule (Loeuille & Loreau 2005). An open
+# mouth touching another body kills it with probability
+#   e_meat * exp(-(ln(n_prey / n_pred) - ln PRED_OPT)^2 / (2 PRED_WIDTH^2))   per tick and pair,
+# so prey PRED_OPT times the predator's cell count are taken most readily, much smaller or larger
+# ones rarely. e_meat comes from the diet trade-off below (1 without it).
+# PRED_HANDLE: ticks after a kill during which the predator's mouth stays shut (no food, no
+# kills; handling time). Applies to both predation rules. 0 = none.
+PRED_OPT = 0.35
+PRED_WIDTH = 0.4
+PRED_HANDLE = 0
+# Diet trade-off. Each genome carries a carnivory c in (0, 1) (src/genome.py Genome.diet). With
+# DIET_Q > 0, food gives (1 - c)^DIET_Q of its energy and the predation kernel is scaled by
+# e_meat = c^DIET_Q: DIET_Q > 1 makes generalists worse at both than the mean of two specialists
+# (accelerating cost of breadth), DIET_Q = 1 is linear. DIET_Q = 0: no trade-off, c is neutral.
+DIET_Q = 0.0
 # Body hormone: GasNet-style gain modulation (Husbands et al. 1998) with no new genes. Each cell
 # secretes max(0, v_i) * (a_i + 1) / 2 per tick into one well-mixed body level H, which decays by
 # HORMONE_DECAY per tick. Cell i's net input is scaled by max(0, 1 + HORMONE_GAIN * u_i * H), so
@@ -96,7 +111,7 @@ HORMONE_STATE_FIX = -1.0
 # odo / turn: lifetime path length and summed |heading change|; n_children: births so far
 # hstate: the latest own state input of a state-driven hormone (HORMONE_SRC 1, 2)
 _FLOAT_FIELDS = ("x", "y", "hd", "energy", "hp", "odo", "turn", "hormone", "hstate")
-_INT_FIELDS = ("age", "repro_cd", "eaten", "n_children")
+_INT_FIELDS = ("age", "repro_cd", "eaten", "n_children", "handle")
 _HOT_FIELDS = _FLOAT_FIELDS + _INT_FIELDS
 
 
@@ -128,7 +143,7 @@ class Organism:
         self._slot = -1
         self._s = dict(x=float(x), y=float(y), hd=float(hd), energy=float(energy), hp=float(hp),
                        odo=0.0, turn=0.0, hormone=0.0, hstate=0.0, age=int(age),
-                       repro_cd=int(repro_cd), eaten=int(eaten), n_children=0)
+                       repro_cd=int(repro_cd), eaten=int(eaten), n_children=0, handle=0)
         self.oid = oid
         self.genome = genome
         self.gen = gen
@@ -146,6 +161,7 @@ class Organism:
         self._act = np.zeros(len(self.u), np.float32) if act is None else act
         self.n_kills = 0
         self.cause = None   # set at death: "starvation", "old_age" or "predation"
+        self.killer = None  # the organism that ate it (predation deaths)
 
     @property
     def act(self):
@@ -355,10 +371,12 @@ def _sense_orgs(order, X, Y, HD, NC, RX, RY, NX, NY, ISB, U, world_size, sense_r
 
 @nb.njit(cache=True)
 def _contact(order, X, Y, RAD, NC, EN, mouth, died, ready, killer, contact, predation, pred_ratio,
-             gain_per_cell, world_size):
+             gain_per_cell, world_size, pred_opt, pred_width, pred_handle, EMEAT, HANDLE, rand):
     """Body contact after moving, for living organisms in slot order. Predation first: in order,
     an organism with an open mouth kills the first touching organism with at most 1 / pred_ratio
-    of its cells (killer[j] = k) and gains gain_per_cell energy per prey cell. Then, if contact,
+    of its cells (predation 1) or, with predation 2, the first touching organism whose size-kernel
+    kill probability exceeds the predator's draw rand[k] (killer[j] = k), and gains gain_per_cell
+    energy per prey cell; its mouth then stays shut for pred_handle ticks. Then, if contact,
     each overlapping pair (circles of the body radius) is pushed apart once, the body with fewer
     cells moving more, and kept inside the world."""
     n_org = len(order)
@@ -388,8 +406,13 @@ def _contact(order, X, Y, RAD, NC, EN, mouth, died, ready, killer, contact, pred
                         if done or j == k or died[j]:
                             continue
                         t = order[j]
-                        if NC[s] < pred_ratio * NC[t]:
-                            continue
+                        if predation == 1:
+                            if NC[s] < pred_ratio * NC[t]:
+                                continue
+                        else:
+                            z = (math.log(NC[t] / NC[s]) - math.log(pred_opt)) / pred_width
+                            if rand[k] >= EMEAT[s] * math.exp(-0.5 * z * z):
+                                continue
                         dx = X[t] - X[s]
                         dy = Y[t] - Y[s]
                         rr = RAD[s] + RAD[t]
@@ -398,6 +421,7 @@ def _contact(order, X, Y, RAD, NC, EN, mouth, died, ready, killer, contact, pred
                             ready[j] = False
                             killer[j] = k
                             EN[s] = min(1.0, EN[s] + gain_per_cell * NC[t])
+                            HANDLE[s] = pred_handle
                             done = True
     if contact:
         for k in range(n_org):
@@ -438,7 +462,7 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
                  MIR, sense_cross, NC, RAD, fx, fy, falive, ftimer, world_size, sense_r, sense_gain, food_regrow,
                  min_age, max_age, repro_th, died, ready, U, sense_org_gain, mouth,
                  V, HOR, hormone_gain, hormone_decay, hormone_fix, hormone_src, hormone_state_fix,
-                 YOKE, HST):
+                 YOKE, HST, EPLANT, HANDLE):
     """One tick of sensing, nerve net, propulsion, metabolism, eating, health and
     death checks, for organisms in slot order `order` (eating contention follows that order).
     Sets died[k] / ready[k] (alive and able to reproduce) and mouth[k] (eating gate open) per
@@ -530,6 +554,9 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
 
         # 5. Eating on contact (lowest-index food still uneaten) if boundary activity > -0.1
         mouth[k] = (not has_b) or bmax > -0.1
+        if HANDLE[s] > 0:               # handling a kill: mouth shut
+            HANDLE[s] -= 1
+            mouth[k] = False
         ate = False
         if mouth[k]:
             eat_r2 = (RAD[s] + 0.65) ** 2
@@ -551,7 +578,7 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
             if best >= 0:
                 falive[best] = False
                 ftimer[best] = food_regrow
-                energy = min(1.0, energy + 0.22)
+                energy = min(1.0, energy + 0.22 * EPLANT[s])
                 EATEN[s] += 1
                 ate = True
 
@@ -645,6 +672,7 @@ class EmbodiedWorld:
         self._nc = np.zeros(cap, np.int64)
         self._rad = np.zeros(cap, np.float64)
         self._yoke = np.full(cap, -1, np.int64)
+        self._diet = np.zeros(cap, np.float64)   # carnivory c of the genome
         self._owner = [None] * cap
         self._free = list(range(cap - 1, -1, -1))
 
@@ -682,6 +710,7 @@ class EmbodiedWorld:
         self._v[slot, :n] = org.v
         self._nc[slot] = n
         self._rad[slot] = org.radius
+        self._diet[slot] = 1.0 / (1.0 + math.exp(-org.genome.diet))
         self._owner[slot] = org
         org._w, org._slot = self, slot
 
@@ -785,6 +814,14 @@ class EmbodiedWorld:
         mouth = np.zeros(n_org, np.bool_)
         killer = np.full(n_org, -1, np.int64)
         b = self._buf
+        if DIET_Q > 0.0:
+            eplant = (1.0 - self._diet) ** DIET_Q
+            emeat = self._diet ** DIET_Q
+        else:
+            eplant = emeat = np.ones(self._cap)
+        # one draw per organism and tick for the predation kernel (none otherwise, so the world's
+        # random stream is unchanged without it)
+        rand = self.rng.random(n_org) if PREDATION == 2 else np.zeros(n_org)
         _tick_kernel(order, b["x"], b["y"], b["hd"], b["energy"], b["hp"], b["odo"],
                      b["turn"], b["age"],
                      b["repro_cd"], b["eaten"], self._act, self._W, self._rx, self._ry, self._nx,
@@ -792,9 +829,10 @@ class EmbodiedWorld:
                      self.falive, self.ftimer, WORLD_SIZE, SENSE_R, SENSE_GAIN, FOOD_REGROW, MIN_AGE,
                      MAX_AGE, REPRO_TH, died, ready, self._u, SENSE_ORG_GAIN, mouth,
                      self._v, b["hormone"], HORMONE_GAIN, HORMONE_DECAY, HORMONE_FIX,
-                     HORMONE_SRC, HORMONE_STATE_FIX, self._yoke, b["hstate"])
+                     HORMONE_SRC, HORMONE_STATE_FIX, self._yoke, b["hstate"], eplant, b["handle"])
         _contact(order, b["x"], b["y"], self._rad, self._nc, b["energy"], mouth, died, ready, killer,
-                 CONTACT, PREDATION, PRED_RATIO, PRED_GAIN_PER_CELL, WORLD_SIZE)
+                 CONTACT, PREDATION, PRED_RATIO, PRED_GAIN_PER_CELL, WORLD_SIZE, PRED_OPT, PRED_WIDTH,
+                 PRED_HANDLE, emeat, b["handle"], rand)
 
         survivors = []
         self.last_deaths = []
@@ -802,6 +840,7 @@ class EmbodiedWorld:
             if died[k]:
                 if killer[k] >= 0:
                     org.cause = "predation"
+                    org.killer = orgs[killer[k]]
                     orgs[killer[k]].n_kills += 1
                     self.total_kills += 1
                 else:

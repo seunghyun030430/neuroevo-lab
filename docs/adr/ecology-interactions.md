@@ -3,7 +3,7 @@
 - 상태: 1차 결과. 세 기능 모두 기본값은 꺼짐(`0`)이다. 기본 실행과 고정 seed 상태 해시는 그대로다
 - 관련 코드: [src/embodied.py](../../src/embodied.py) (`FOOD_SPLIT`, `SENSE_ORG_GAIN`, `CONTACT`, `PREDATION`, `PRED_RATIO`, `PRED_GAIN_PER_CELL`, `_sense_orgs`, `_contact`, `_place_food`)
 - 실행 · 분석: [scripts/embodied_multiseed.py](../../scripts/embodied_multiseed.py) (`--set`), [scripts/ecology_analyze.py](../../scripts/ecology_analyze.py)
-- 관련 결정: [몸 크기: 세포 수 상한](body-size.md), [먹이 감각](food-sensing.md), [내생적 자연선택](endogenous-natural-selection.md)
+- 관련 결정: [몸 크기: 세포 수 상한](body-size.md), [먹이 감각](food-sensing.md), [내생적 자연선택](endogenous-natural-selection.md), [크기 구조 포식 커널](trophic-kernel.md)
 
 ## 맥락
 
@@ -77,6 +77,6 @@
 
 ## 다음 단계
 
-- 포식 조건 바꾸기: 크기 대신 특정 세포 상태(입 · 가시)가 공격을 정하게 하거나, 작은 몸의 회피 이득(속도 · 은신처)을 키운다
+- 포식 조건 바꾸기: 크기 대신 특정 세포 상태(입 · 가시)가 공격을 정하게 하거나, 작은 몸의 회피 이득(속도 · 은신처)을 키운다. 크기 커널 · 식성 교환관계는 [포식 커널](trophic-kernel.md)에서 시험했다
 - 서식지 격리 키우기: 장벽, 더 큰 세계, 또는 서로 다른 몸을 요구하는 먹이 종류
 - 뷰어는 아직 이 기능을 모른다. 기본값이 꺼짐이라 기본 실행과는 일치한다

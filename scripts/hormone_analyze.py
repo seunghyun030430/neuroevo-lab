@@ -1,6 +1,6 @@
 """Compare body-hormone runs written by scripts/embodied_multiseed.py.
 
-Expects <dir>/<condition>/seed*.json with conditions
+Expects <dir>/<condition>/seed*.json(.xz) with conditions
   off          HORMONE_GAIN 0 throughout
   on           HORMONE_GAIN > 0 throughout
   acute_off    as on, hormone switched off at --cut (evolved bodies lose the signal)

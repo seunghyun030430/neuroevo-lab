@@ -12,10 +12,10 @@
 docs/               비전 · ADR · 명령
 experiments/        실험 구성 파일(조건 × seed)
 scripts/            다중 seed 실행 · 실험 실행기 · 분석
-src/genome.py       15파라미터 유전체와 발생(유전체 → 세포 몸)
+src/genome.py       15파라미터 발생 유전체 · 식성 형질, 발생(유전체 → 세포 몸)
 src/embodied.py     체화 2D 생태계(Numba 틱 커널)
-src/features.py     기능 스위치(먹이 · 감각 · 접촉 · 포식 · 호르몬 · 세포 상한)
-tests/              발달 · 생태계 불변식 테스트
+src/features.py     기능 스위치(먹이 · 감각 · 접촉 · 포식 · 식성 · 호르몬 · 세포 상한)
+tests/              발달 · 생태계 불변식 · 실험 도구 테스트
 viewer/             단일 파일 인터랙티브 뷰어
 ```
 

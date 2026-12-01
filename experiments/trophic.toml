@@ -1,0 +1,54 @@
+# Size-structured predation kernel and carnivory trade-off against the step rule
+# (docs/adr/trophic-kernel.md). meat1 / meat3: prey energy 0.01 / 0.03 per prey cell.
+out = "results/trophic"
+ticks = 150000
+snap = 2000
+seeds = 10
+
+[base]
+contact = "on"
+
+[conditions.meat1_step]
+predation = "on"
+set = ["PRED_GAIN_PER_CELL=0.01"]
+
+[conditions.meat1_kernel]
+predation = "kernel"
+set = ["PRED_GAIN_PER_CELL=0.01"]
+
+[conditions.meat1_linear]
+predation = "kernel"
+diet = "linear"
+set = ["PRED_GAIN_PER_CELL=0.01"]
+
+[conditions.meat1_steep]
+predation = "kernel"
+diet = "steep"
+set = ["PRED_GAIN_PER_CELL=0.01"]
+
+[conditions.meat3_step]
+predation = "on"
+set = ["PRED_GAIN_PER_CELL=0.03"]
+
+[conditions.meat3_kernel]
+predation = "kernel"
+set = ["PRED_GAIN_PER_CELL=0.03"]
+
+[conditions.meat3_linear]
+predation = "kernel"
+diet = "linear"
+set = ["PRED_GAIN_PER_CELL=0.03"]
+
+[conditions.meat3_steep]
+predation = "kernel"
+diet = "steep"
+set = ["PRED_GAIN_PER_CELL=0.03"]
+
+# Kernel width controls (diet trade-off off): 0.25 nearly removes same-size kills, 1.0 is broad.
+[conditions.meat1_kernel_w25]
+predation = "kernel"
+set = ["PRED_GAIN_PER_CELL=0.01", "PRED_WIDTH=0.25"]
+
+[conditions.meat1_kernel_w100]
+predation = "kernel"
+set = ["PRED_GAIN_PER_CELL=0.01", "PRED_WIDTH=1.0"]

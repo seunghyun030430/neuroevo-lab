@@ -34,7 +34,8 @@ TURN_TICKS = 15          # early window for the signed turn toward the food side
 
 def genome_from_record(rec):
     v = np.asarray(rec["dna"], np.float32)
-    return Genome(W=v[:12].reshape(3, 4).copy(), b=v[12:15].copy(), sigma=float(rec["sigma"]))
+    return Genome(W=v[:12].reshape(3, 4).copy(), b=v[12:15].copy(), sigma=float(rec["sigma"]),
+                  diet=float(rec.get("diet", 0.0)))
 
 
 def run_batch(genomes, bearing, gain):

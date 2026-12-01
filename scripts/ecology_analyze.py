@@ -1,5 +1,5 @@
 """Compare ecology conditions (habitat split, contact, predation, organism sensing) written by
-scripts/embodied_multiseed.py under <dir>/<condition>/seed*.json.
+scripts/embodied_multiseed.py under <dir>/<condition>/seed*.json(.xz).
 
 Per seed, over the late window (--late, end]: population, death causes, kill rate, body size
 and its spread, body-shape and founder-lineage diversity, genome spread, body extent, and the

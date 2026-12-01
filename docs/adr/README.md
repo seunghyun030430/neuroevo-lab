@@ -14,3 +14,4 @@
 | [몸 크기: 세포 수 상한](body-size.md) | 세포 수 상한 제거(`BODY_MAX_CELLS` = 격자 전체), 상한이 크기를 고정하고 분산 · 모양 다양성을 누름, 장기 진화에서 넓고 짧은 몸 · 격자 폭 제약 | 세포 수 상한 비교 실행([scripts/cell_cap_analyze.py](../../scripts/cell_cap_analyze.py)) |
 | [생태 상호작용: 포식 · 접촉 · 서식지 분할](ecology-interactions.md) | `PREDATION` · `CONTACT` · `FOOD_SPLIT` · `SENSE_ORG_GAIN` 스위치(기본 꺼짐), 크기 비 포식은 큰 단형으로 수렴 · 분할은 섞임 | Paine (1966), Brooks & Dodson (1965), Tews et al. (2004), Yaeger (1994) |
 | [몸 호르몬: 분비 · 이득 조절](body-hormone.md) | 유전자 추가 없는 GasNet식 몸 호르몬(`HORMONE_GAIN`, 기본 꺼짐). 활동 분비는 정적 이득, 상태 분비(`HORMONE_SRC`)는 상태를 따르지만 먹이 성과 이득은 없음 | Husbands et al. (1998), Neal & Timmis (2003), Moioli et al. (2008), Grand et al. (1997) |
+| [크기 구조 포식 커널 · 식성 교환관계](trophic-kernel.md) | `PREDATION = 2` 포식 커널 · 처리 시간 · 식성 유전자 `diet`와 `DIET_Q` 교환관계(기본 꺼짐). 커널은 몸 크기 두 군의 공존을 만들지만 먹이 사슬은 아님, 교환관계는 초식으로 수렴 | Loeuille & Loreau (2005), Ackermann & Doebeli (2004), Brännström et al. (2011) |

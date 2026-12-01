@@ -1,4 +1,4 @@
-"""Analyse results/embodied_10seed/seed*.json produced by scripts/embodied_multiseed.py.
+"""Analyse results/embodied_10seed/seed*.json(.xz) produced by scripts/embodied_multiseed.py.
 
 Writes summary.json + figures into the same directory and prints a text summary.
 Usage: uv run python -m scripts.embodied_multiseed_analyze --dir results/embodied_10seed

@@ -1,6 +1,6 @@
 """Compare food-sensing ablation runs written by scripts/embodied_multiseed.py.
 
-Expects <dir>/{normal,acute,chronic}/seed*.json:
+Expects <dir>/{normal,acute,chronic}/seed*.json(.xz):
   normal  - SENSE_GAIN 1 throughout
   acute   - same as normal, food sensing cut at --sense-off-at (evolved genomes lose the signal)
   chronic - SENSE_GAIN 0 from tick 0 (populations evolve without the signal)

@@ -18,10 +18,15 @@ MAX_CELLS = 40
 
 @dataclass
 class Genome:
-    """Minimal developmental genome: 15 floats (W: 3x4 = 12, b: 3)."""
+    """Minimal developmental genome: 15 floats (W: 3x4 = 12, b: 3).
+
+    diet is a separate ecological trait outside the developmental recipe: the logit of the
+    carnivory c = 1 / (1 + exp(-diet)). It acts only under a diet trade-off (src/embodied.py
+    DIET_Q > 0); otherwise it is a neutral marker that mutates like the other genes."""
     W: np.ndarray        # (3, 4): rows=[grow, u, v], cols=[|gx|, gy, nbr_u, nbr_v]
     b: np.ndarray        # (3,)
     sigma: float = 0.2
+    diet: float = 0.0
 
     @property
     def n_params(self):
@@ -32,7 +37,10 @@ def random_genome(seed=0):
     rng = np.random.default_rng(seed)
     W = (rng.standard_normal((3, 4)) * 1.1).astype(np.float32)
     b = (rng.standard_normal(3) * 0.4).astype(np.float32)
-    return Genome(W=W, b=b, sigma=0.2)
+    # drawn after W and b, so random bodies are the same as before the diet trait; founders spread
+    # over carnivory (c from about 0.05 to 0.95), since a steep trade-off starves a c = 0.5 start
+    diet = float(rng.standard_normal() * 1.5)
+    return Genome(W=W, b=b, sigma=0.2, diet=diet)
 
 
 def mutate_genome(genome: Genome, seed=0, p_mut=0.35):
@@ -45,7 +53,9 @@ def mutate_genome(genome: Genome, seed=0, p_mut=0.35):
         return (arr + mask * noise).astype(np.float32)
 
     W, b = _mut(genome.W), _mut(genome.b)
-    return Genome(W=W, b=b, sigma=new_sigma)
+    # drawn after W and b, so the developmental genes mutate exactly as before the diet trait
+    diet = float(genome.diet + (rng.random() < p_mut) * rng.standard_normal() * new_sigma)
+    return Genome(W=W, b=b, sigma=new_sigma, diet=diet)
 
 
 @nb.njit(cache=True)

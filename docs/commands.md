@@ -25,7 +25,7 @@ seq 0 9 | xargs -P 6 -I{} uv run python scripts/embodied_multiseed.py --seed {} 
 
 ## 기능 스위치 · 실험 파일
 
-먹이 배치 · 먹이 감각 · 감각 배선 · 개체 감각 · 접촉 · 포식 · 호르몬 · 세포 상한은 `--feature 기능=변형`으로 켜고 끈다. 목록과 각 변형이 정하는 상수는 [src/features.py](../src/features.py)가 기준이다.
+먹이 배치 · 먹이 감각 · 감각 배선 · 개체 감각 · 접촉 · 포식 · 식성 교환 · 호르몬 · 세포 상한은 `--feature 기능=변형`으로 켜고 끈다. 목록과 각 변형이 정하는 상수는 [src/features.py](../src/features.py)가 기준이다.
 
 ```bash
 uv run python scripts/embodied_multiseed.py --list-features
@@ -42,6 +42,13 @@ uv run python scripts/run_experiment.py experiments/hormone_grid.toml -j 6
 ```
 
 [experiments/ecology.toml](../experiments/ecology.toml)은 기존 생태 상호작용 실험의 조건을 그대로 적은 예다.
+
+크기 구조 포식 커널 실험과 분석은 다음과 같다([ADR](adr/trophic-kernel.md)).
+
+```bash
+uv run python scripts/run_experiment.py experiments/trophic.toml -j 6
+uv run python scripts/trophic_analyze.py --dir results/trophic --late 100000
+```
 
 ## 먹이 감각 차단 대조군
 
@@ -68,7 +75,7 @@ uv run python scripts/taxis_assay.py --runs results/sense_ablation_x results/sen
 
 ## 세포 수 상한 비교
 
-`--set BODY_MAX_CELLS=N`으로 몸 세포 수 상한을 바꾼다. `81`은 9×9 격자 전체라 사실상 상한이 없다.
+`--set BODY_MAX_CELLS=N`으로 몸 세포 수 상한을 바꾼다. `81`은 9×9 격자 전체라 사실상 상한이 없다. 실제 최대 크기는 발달 스텝(`BODY_STEPS`)이 정한다.
 
 ```bash
 uv run python scripts/embodied_multiseed.py --seed 0 --ticks 45000 --snap 1000 --out results/cell_cap/uniform/cap81 --set BODY_MAX_CELLS=81
@@ -131,3 +138,5 @@ uv run python -m http.server 8765 --directory viewer
 ```
 
 뷰어는 별도 JavaScript 구현이다. Python 엔진과 의미론이 다를 수 있다([연산 스택 ADR](adr/compute-stack.md)).
+
+뷰어는 기본 세계만 구현한다. 기능 스위치([src/features.py](../src/features.py))의 기본이 아닌 변형은 뷰어에 없다.

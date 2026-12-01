@@ -63,7 +63,8 @@ def org_record(org):
         mean_act=float(org.act.mean()) if n else 0.0,
         speed=org.odo / ticks, turn=org.turn / ticks,
         # JSON key stays "dna" so earlier result files keep the same schema
-        dna=genome_vec(org.genome), sigma=float(org.genome.sigma), body=body_key(org),
+        dna=genome_vec(org.genome), sigma=float(org.genome.sigma), diet=round(float(org.genome.diet), 4),
+        body=body_key(org),
     )
 
 
@@ -124,6 +125,10 @@ def main():
             rec = org_record(o)
             rec["tick"] = t
             rec["cause"] = o.cause
+            if o.cause == "predation":    # who ate it: size-ratio and diet of the kill
+                rec["killer_cells"] = len(o.killer.u)
+                rec["killer_diet"] = round(float(o.killer.genome.diet), 4)
+                o.killer = None
             rec.pop("body"); rec.pop("dna")
             deaths.append(rec)
         if t % a.snap == 0:
@@ -142,7 +147,8 @@ def main():
                                                        "MIN_AGE", "MAX_AGE", "REPRO_TH", "REPRO_COST", "REPRO_CD",
                                                        "SENSE_GAIN", "SENSE_CROSS", "FOOD_PATCHES", "FOOD_PATCH_SD", "FOOD_PATCH_LIFE",
                                                        "FOOD_SPLIT", "SENSE_ORG_GAIN", "CONTACT", "PREDATION", "PRED_RATIO",
-                                                       "PRED_GAIN_PER_CELL", "HORMONE_GAIN", "HORMONE_DECAY",
+                                                       "PRED_GAIN_PER_CELL", "PRED_OPT", "PRED_WIDTH", "PRED_HANDLE", "DIET_Q",
+                                                       "HORMONE_GAIN", "HORMONE_DECAY",
                                                        "HORMONE_FIX", "HORMONE_SRC", "HORMONE_STATE_FIX"]})
     write_run(out / f"seed{a.seed}.json.xz", dict(meta=meta, snaps=snaps, deaths=deaths))
     print(f"seed {a.seed} done {meta['wall_s']:.0f}s", flush=True)

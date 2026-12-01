@@ -1,6 +1,6 @@
 """Compare body cell caps (BODY_MAX_CELLS) from runs written by scripts/embodied_multiseed.py.
 
-Expects <dir>/<world>/cap<N>/seed*.json (e.g. results/cell_cap/uniform/cap20). Per seed, over the
+Expects <dir>/<world>/cap<N>/seed*.json(.xz) (e.g. results/cell_cap/uniform/cap20). Per seed, over the
 late window (--late, end]: ecology metrics from sense_ablation_analyze.window_stats plus body-size
 and body-shape diversity. Shape diversity is the effective number of distinct body shapes,
 exp(Shannon entropy) over the `body` key, averaged over snapshots.

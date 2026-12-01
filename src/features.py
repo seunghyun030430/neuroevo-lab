@@ -48,12 +48,23 @@ FEATURES = {
             "on": {"CONTACT": 1},
         }),
     "predation": dict(
-        doc="an open mouth touching a body with <= 1/PRED_RATIO of its cells kills and eats it "
-            "(runs so far paired it with contact=on)",
+        doc="on: an open mouth touching a body with <= 1/PRED_RATIO of its cells kills it (step rule); "
+            "kernel: kill probability peaks at prey/predator cell ratio PRED_OPT, with handling time "
+            "(runs so far paired predation with contact=on)",
         default="off",
         variants={
-            "off": {"PREDATION": 0},
-            "on": {"PREDATION": 1},
+            "off": {"PREDATION": 0, "PRED_HANDLE": 0},
+            "on": {"PREDATION": 1, "PRED_HANDLE": 0},
+            "kernel": {"PREDATION": 2, "PRED_HANDLE": 20},
+        }),
+    "diet": dict(
+        doc="carnivory trade-off: food yields (1-c)^q, the predation kernel is scaled by c^q "
+            "(off: c is a neutral marker; steep: q=2, generalists pay)",
+        default="off",
+        variants={
+            "off": {"DIET_Q": 0.0},
+            "linear": {"DIET_Q": 1.0},
+            "steep": {"DIET_Q": 2.0},
         }),
     "hormone": dict(
         doc="one body-wide gain-modulating hormone, secreted by cell activity, hunger or meals",
