@@ -389,3 +389,82 @@ def test_organism_signal_sign_follows_relative_size_and_cell_u():
     assert np.all(np.sign(s_row[seen_s]) == np.sign(small.u[seen_s]))
     assert np.all(np.sign(b_row[seen_b]) == -np.sign(big.u[seen_b]))
     assert not ext[0, ~small.is_boundary].any() if (~small.is_boundary).any() else True
+
+
+@pytest.mark.parametrize("fix", [-1.0, 1.0])
+def test_hormone_scales_cell_gain_by_u_and_accumulates_secretion(monkeypatch, fix):
+    import src.embodied as E
+    monkeypatch.setattr(E, "HORMONE_GAIN", 0.5)
+    monkeypatch.setattr(E, "HORMONE_FIX", fix)
+    org = build_organism(0, random_genome(seed=_body_of_size(15, 40)), x=96.0, y=96.0, hd=0.0, energy=0.3)
+    rng = np.random.default_rng(0)
+    a0 = rng.uniform(-0.8, 0.8, len(org.u)).astype(np.float32)
+    org.act = a0
+    org.hormone = 2.0
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.falive[:] = False   # no food signal, far from walls: the only input is the hunger cue
+    w.ftimer[:] = 10 ** 9
+    w.orgs = [org]
+    w.step()
+    h_mod = 2.0 if fix < 0 else fix
+    gain = np.maximum(0.0, 1.0 + 0.5 * org.u.astype(np.float64) * h_mod).astype(np.float32)
+    hunger = np.float32((0.5 - 0.3) * 0.25)
+    act = np.tanh(gain * (org.W_net @ a0 + hunger))
+    assert np.allclose(org.act, act, atol=1e-5)
+    sec = np.mean(np.maximum(0.0, org.v) * 0.5 * (act + 1.0))
+    assert math.isclose(org.hormone, 0.9 * 2.0 + sec, rel_tol=1e-5)
+
+
+def test_hormone_off_leaves_level_at_zero():
+    w = EmbodiedWorld(seed=5, n_init=30)
+    for _ in range(50):
+        w.step()
+    assert all(o.hormone == 0.0 for o in w.orgs)
+
+
+@pytest.mark.parametrize("src,state_fix,food", [(1, -1.0, False), (1, 0.7, False), (2, -1.0, False),
+                                                (2, -1.0, True), (2, 3.0, False)])
+def test_state_hormone_secretes_from_gland_by_hunger_or_meal(monkeypatch, src, state_fix, food):
+    import src.embodied as E
+    monkeypatch.setattr(E, "HORMONE_GAIN", 0.5)
+    monkeypatch.setattr(E, "HORMONE_SRC", src)
+    monkeypatch.setattr(E, "HORMONE_STATE_FIX", state_fix)
+    org = build_organism(0, random_genome(seed=_body_of_size(15, 40)), x=96.0, y=96.0, hd=0.0, energy=0.3)
+    org.hormone = 2.0
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.falive[:] = False
+    w.ftimer[:] = 10 ** 9
+    if food:   # one food item under the body centre
+        w.fx[0], w.fy[0], w.falive[0] = 96.0, 96.0, True
+    w.orgs = [org]
+    w.step()
+    gland = float(np.mean(np.maximum(0.0, org.v)))
+    if state_fix >= 0:
+        state = state_fix
+    elif src == 1:
+        state = 1.0 - org.energy
+    else:
+        state = (1.0 / E.HORMONE_DECAY) if org.eaten else 0.0
+    assert (org.eaten == 1) == food
+    assert math.isclose(org.hormone, 0.9 * 2.0 + gland * state, rel_tol=1e-5)
+
+
+def test_yoked_hormone_uses_partner_state(monkeypatch):
+    import src.embodied as E
+    monkeypatch.setattr(E, "HORMONE_GAIN", 0.5)
+    monkeypatch.setattr(E, "HORMONE_SRC", 1)
+    g = random_genome(seed=_body_of_size(15, 40))
+    a = build_organism(0, g, x=60.0, y=60.0, hd=0.0, energy=0.9)
+    b = build_organism(1, g, x=130.0, y=130.0, hd=0.0, energy=0.2)
+    w = EmbodiedWorld(seed=3, n_init=0)
+    w.falive[:] = False
+    w.ftimer[:] = 10 ** 9
+    w.orgs = [a, b]
+    w.step()                                  # binds slots; both use their own state
+    gland = float(np.mean(np.maximum(0.0, a.v)))
+    assert math.isclose(a.hormone, gland * (1.0 - a.energy), rel_tol=1e-5)
+    w._yoke[a._slot] = b._slot                # a now follows b's hunger (b is processed after a)
+    h0, b_state = a.hormone, b.hstate
+    w.step()
+    assert math.isclose(b_state, 1.0 - b.energy, abs_tol=0.01)
+    assert math.isclose(a.hormone, 0.9 * h0 + gland * b_state, rel_tol=1e-5)

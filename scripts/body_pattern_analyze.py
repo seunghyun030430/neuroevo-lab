@@ -22,6 +22,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import src.embodied as E  # noqa: E402
 from src.genome import random_genome  # noqa: E402
+from runio import read_run, run_paths  # noqa: E402
 
 
 def extent(pts):
@@ -95,7 +96,7 @@ def main():
     ap.add_argument("--late", type=int, default=90000)
     a = ap.parse_args()
     root = Path(a.dir)
-    runs = {int(p.stem[4:]): json.load(open(p)) for p in sorted(root.glob("seed*.json"))}
+    runs = {s: read_run(p) for s, p in run_paths(root).items()}
     per = {s: seed_stats(r, a.late) for s, r in sorted(runs.items())}
     keys = [k for k in next(iter(per.values())) if k != "cells_traj"]
     res = dict(late=a.late, baseline=random_baseline(), seeds=per,

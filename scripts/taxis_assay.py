@@ -23,6 +23,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import src.embodied as E  # noqa: E402
 from src.genome import Genome, random_genome  # noqa: E402
+from runio import read_run, run_paths  # noqa: E402
 
 BEARINGS_DEG = (0, 60, -60, 120, -120, 180)
 FOOD_DIST = 5.0
@@ -130,8 +131,8 @@ def main():
     groups = {}
     for d in a.runs:
         per_seed = []
-        for p in sorted(Path(d, "normal").glob("seed*.json")):
-            snap = json.load(open(p))["snaps"][-1]
+        for p in run_paths(Path(d, "normal")).values():
+            snap = read_run(p)["snaps"][-1]
             adults = [o for o in snap["orgs"] if o["age"] >= E.MIN_AGE]
             pick = rng.choice(len(adults), size=min(a.per_seed, len(adults)), replace=False)
             per_seed.append([genome_from_record(adults[i]) for i in pick])

@@ -9,7 +9,7 @@ uv run pytest -q              # 전체 테스트
 
 ## 체화 생태계 실행
 
-seed 하나를 돌리고 1000틱마다 개체 기록, 사망 기록을 `seed<N>.json`으로 저장한다.
+seed 하나를 돌리고 1000틱마다 개체 기록, 사망 기록을 xz 압축 JSON `seed<N>.json.xz`로 저장한다. 분석 스크립트는 압축 · 비압축 파일을 모두 읽는다([scripts/runio.py](../scripts/runio.py)).
 
 ```bash
 uv run python scripts/embodied_multiseed.py --seed 0 --ticks 40000 --out results/embodied_run
@@ -22,6 +22,26 @@ uv run python scripts/embodied_multiseed.py --seed 0 --ticks 40000 --out results
 ```bash
 seq 0 9 | xargs -P 6 -I{} uv run python scripts/embodied_multiseed.py --seed {} --ticks 40000 --out results/embodied_run
 ```
+
+## 기능 스위치 · 실험 파일
+
+먹이 배치 · 먹이 감각 · 감각 배선 · 개체 감각 · 접촉 · 포식 · 호르몬 · 세포 상한은 `--feature 기능=변형`으로 켜고 끈다. 목록과 각 변형이 정하는 상수는 [src/features.py](../src/features.py)가 기준이다.
+
+```bash
+uv run python scripts/embodied_multiseed.py --list-features
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 50000 --out results/try --feature food=patch --feature hormone=meal
+```
+
+고르지 않은 기능은 기본 변형(기본 세계)을 따른다. `--set`은 기능 다음에 적용되어 세부 수치를 바꾼다(예: `--feature food=patch --set FOOD_PATCHES=4`). 실행 기록 `meta.features`에 고른 변형이 남는다.
+
+여러 조건 × seed는 `experiments/*.toml`에 적고 한 번에 돌린다. 파일 형식은 [scripts/run_experiment.py](../scripts/run_experiment.py) 첫머리에 있다. `[axes]`는 기능 변형의 모든 조합을, `[conditions.이름]`은 이름 붙인 조건을 만든다. 이미 있는 seed 파일은 건너뛰므로 중단 · 확장 후 다시 실행하면 이어서 돈다.
+
+```bash
+uv run python scripts/run_experiment.py experiments/hormone_grid.toml --dry-run
+uv run python scripts/run_experiment.py experiments/hormone_grid.toml -j 6
+```
+
+[experiments/ecology.toml](../experiments/ecology.toml)은 기존 생태 상호작용 실험의 조건을 그대로 적은 예다.
 
 ## 먹이 감각 차단 대조군
 
@@ -75,6 +95,28 @@ uv run python scripts/ecology_analyze.py --dir results/ecology
 ```
 
 기준 조건은 `--out results/ecology/base`로 `--set` 없이 돌린다.
+
+## 몸 호르몬
+
+`--set HORMONE_GAIN=0.5`로 켠다. `--switch-at TICK NAME=VALUE`는 그 틱부터 상수를 바꾼다(급성 차단 · 고정).
+
+```bash
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 55000 --snap 1000 --out results/hormone/uniform/on --set HORMONE_GAIN=0.5
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 55000 --snap 1000 --out results/hormone/uniform/acute_off --set HORMONE_GAIN=0.5 --switch-at 50001 HORMONE_GAIN=0.0
+uv run python scripts/hormone_analyze.py --dir results/hormone/uniform
+```
+
+끔은 `--set` 없이 `off`로, 고정은 `--set HORMONE_FIX=<수준>`으로 돌린다.
+
+상태 구동 분비는 `--set HORMONE_SRC=1`(배고픔) 또는 `2`(식사)를 더한다. 행동 검정은 진화한 개체군을 동적 · 멍에 · 고정 · 끔 조건으로 다시 돌린다.
+
+```bash
+uv run python scripts/embodied_multiseed.py --seed 0 --ticks 50000 --snap 1000 --out results/hormone_state/patch8/meal_on --set HORMONE_GAIN=0.5 --set HORMONE_SRC=2 --set HORMONE_DECAY=0.05 --set FOOD_PATCHES=8
+uv run python scripts/hormone_assay.py --dir results/hormone_state/patch8/meal_on
+uv run python scripts/hormone_analyze.py --dir results/hormone_state/patch8/chronic_meal --cond off=results/hormone/patch8/off --cond on=results/hormone_state/patch8/meal_on
+```
+
+호르몬 없이 진화한 유전체의 기준선은 `hormone_assay.py`에 `--src 2 --decay 0.05 --out <파일>`을 준다.
 
 ## 수렴 분석
 

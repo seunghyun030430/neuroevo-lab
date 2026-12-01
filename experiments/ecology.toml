@@ -1,0 +1,28 @@
+# Ecological interactions one at a time against the base world (docs/adr/ecology-interactions.md).
+out = "results/ecology"
+ticks = 60000
+snap = 2000
+seeds = 10
+
+[conditions.base]
+
+[conditions.contact]
+contact = "on"
+
+[conditions.pred_blind]
+contact = "on"
+predation = "on"
+
+[conditions.pred_sense]
+contact = "on"
+predation = "on"
+org_sense = "on"
+
+[conditions.split]
+food = "split"
+
+[conditions.all]
+food = "split"
+contact = "on"
+predation = "on"
+org_sense = "on"

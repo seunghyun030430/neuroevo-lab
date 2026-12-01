@@ -15,9 +15,11 @@ from pathlib import Path
 
 import numpy as np
 
+from runio import read_run, run_paths
+
 
 def load(d):
-    return {int(p.stem[4:]): json.load(open(p)) for p in sorted(Path(d).glob("seed*.json"))}
+    return {s: read_run(p) for s, p in run_paths(d).items()}
 
 
 def window_stats(run, t_lo, t_hi):

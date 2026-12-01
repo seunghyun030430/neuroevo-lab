@@ -16,14 +16,15 @@ import matplotlib.pyplot as plt
 
 from src.genome import random_genome
 from src.embodied import build_organism
+from scripts.runio import read_run, run_paths
 
 PHEN = ["n_cells", "n_boundary", "radius", "n_edges", "w_pos", "w_neg", "speed", "turn", "sigma"]
 
 
 def load(d):
     runs = []
-    for p in sorted(Path(d).glob("seed*.json"), key=lambda p: int(p.stem[4:])):
-        runs.append(json.load(open(p)))
+    for p in run_paths(d).values():
+        runs.append(read_run(p))
     return runs
 
 

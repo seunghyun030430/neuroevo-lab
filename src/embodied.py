@@ -72,11 +72,30 @@ CONTACT = 0
 PREDATION = 0
 PRED_RATIO = 1.5
 PRED_GAIN_PER_CELL = 0.01
+# Body hormone: GasNet-style gain modulation (Husbands et al. 1998) with no new genes. Each cell
+# secretes max(0, v_i) * (a_i + 1) / 2 per tick into one well-mixed body level H, which decays by
+# HORMONE_DECAY per tick. Cell i's net input is scaled by max(0, 1 + HORMONE_GAIN * u_i * H), so
+# the sign of u decides whether the hormone excites or damps a cell. HORMONE_GAIN 0 = off.
+# HORMONE_FIX >= 0 holds the modulating level at that value (H itself still evolves, as a control).
+HORMONE_GAIN = 0.0
+HORMONE_DECAY = 0.1
+HORMONE_FIX = -1.0
+# What drives secretion. 0: cell activity (above). 1 hunger, 2 meal: the same secretory cells
+# release mean_i max(0, v_i) * S per tick, with the state input S = 1 - energy (hunger) or
+# S = 1 / HORMONE_DECAY on a tick the organism ate, else 0 (meal; one meal raises H by as much as
+# full starvation holds it at). HORMONE_STATE_FIX >= 0 holds S at that value (a control that keeps
+# the mean secretion and each body's gland strength, and removes the state dynamics).
+# World._yoke[slot] >= 0 (assays only) makes that organism use the state input of the organism in
+# slot _yoke[slot] instead of its own (yoked control: same signal statistics, no link to its own
+# state).
+HORMONE_SRC = 0
+HORMONE_STATE_FIX = -1.0
 
 # Per-tick state that the kernel reads and writes. Stored in world slot arrays while an
 # organism is alive in a world, in the organism itself otherwise.
 # odo / turn: lifetime path length and summed |heading change|; n_children: births so far
-_FLOAT_FIELDS = ("x", "y", "hd", "energy", "hp", "odo", "turn")
+# hstate: the latest own state input of a state-driven hormone (HORMONE_SRC 1, 2)
+_FLOAT_FIELDS = ("x", "y", "hd", "energy", "hp", "odo", "turn", "hormone", "hstate")
 _INT_FIELDS = ("age", "repro_cd", "eaten", "n_children")
 _HOT_FIELDS = _FLOAT_FIELDS + _INT_FIELDS
 
@@ -108,7 +127,7 @@ class Organism:
         self._w = None
         self._slot = -1
         self._s = dict(x=float(x), y=float(y), hd=float(hd), energy=float(energy), hp=float(hp),
-                       odo=0.0, turn=0.0, age=int(age),
+                       odo=0.0, turn=0.0, hormone=0.0, hstate=0.0, age=int(age),
                        repro_cd=int(repro_cd), eaten=int(eaten), n_children=0)
         self.oid = oid
         self.genome = genome
@@ -417,7 +436,9 @@ def _contact(order, X, Y, RAD, NC, EN, mouth, died, ready, killer, contact, pred
 @nb.njit(cache=True)
 def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX, RY, NX, NY, ISB,
                  MIR, sense_cross, NC, RAD, fx, fy, falive, ftimer, world_size, sense_r, sense_gain, food_regrow,
-                 min_age, max_age, repro_th, died, ready, U, sense_org_gain, mouth):
+                 min_age, max_age, repro_th, died, ready, U, sense_org_gain, mouth,
+                 V, HOR, hormone_gain, hormone_decay, hormone_fix, hormone_src, hormone_state_fix,
+                 YOKE, HST):
     """One tick of sensing, nerve net, propulsion, metabolism, eating, health and
     death checks, for organisms in slot order `order` (eating contention follows that order).
     Sets died[k] / ready[k] (alive and able to reproduce) and mouth[k] (eating gate open) per
@@ -462,7 +483,17 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
             acc = np.float32(0.0)
             for j in range(n):
                 acc += W[s, i, j] * ACT[s, j]
-            new_act[i] = np.tanh(acc + ext[i])
+            if hormone_gain != 0.0:
+                h = HOR[s] if hormone_fix < 0.0 else hormone_fix
+                gain_i = max(0.0, 1.0 + hormone_gain * U[s, i] * h)
+                new_act[i] = np.tanh(np.float32(gain_i) * (acc + ext[i]))
+            else:
+                new_act[i] = np.tanh(acc + ext[i])
+        if hormone_gain != 0.0 and hormone_src == 0:
+            sec = 0.0
+            for i in range(n):
+                sec += max(0.0, V[s, i]) * 0.5 * (new_act[i] + 1.0)
+            HOR[s] = (1.0 - hormone_decay) * HOR[s] + sec / max(n, 1)
         # 3. Cilia propulsion & torque from cell geometry
         fsum = np.float32(0.0)
         tsum = np.float32(0.0)
@@ -499,6 +530,7 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
 
         # 5. Eating on contact (lowest-index food still uneaten) if boundary activity > -0.1
         mouth[k] = (not has_b) or bmax > -0.1
+        ate = False
         if mouth[k]:
             eat_r2 = (RAD[s] + 0.65) ** 2
             x32 = np.float32(x)
@@ -521,6 +553,25 @@ def _tick_kernel(order, X, Y, HD, EN, HP, ODO, TURN, AGE, CD, EATEN, ACT, W, RX,
                 ftimer[best] = food_regrow
                 energy = min(1.0, energy + 0.22)
                 EATEN[s] += 1
+                ate = True
+
+        # 5b. State-driven hormone secretion (hunger or meal), from the same secretory cells
+        if hormone_gain != 0.0 and hormone_src != 0:
+            if hormone_src == 1:
+                own = 1.0 - min(1.0, max(0.0, energy))
+            else:
+                own = 1.0 / hormone_decay if ate else 0.0
+            HST[s] = own
+            if hormone_state_fix >= 0.0:
+                state = hormone_state_fix
+            elif YOKE[s] >= 0:
+                state = HST[YOKE[s]]
+            else:
+                state = own
+            gland = 0.0
+            for i in range(n):
+                gland += max(0.0, V[s, i])
+            HOR[s] = (1.0 - hormone_decay) * HOR[s] + gland / max(n, 1) * state
 
         # 6. Health, aging, death
         hp = HP[s]
@@ -590,8 +641,10 @@ class EmbodiedWorld:
         self._isb = np.zeros((cap, w), np.bool_)
         self._mir = np.zeros((cap, w), np.int64)
         self._u = np.zeros((cap, w), np.float32)
+        self._v = np.zeros((cap, w), np.float32)
         self._nc = np.zeros(cap, np.int64)
         self._rad = np.zeros(cap, np.float64)
+        self._yoke = np.full(cap, -1, np.int64)
         self._owner = [None] * cap
         self._free = list(range(cap - 1, -1, -1))
 
@@ -625,6 +678,8 @@ class EmbodiedWorld:
         self._mir[slot, :n] = org.mirror
         self._u[slot] = 0.0
         self._u[slot, :n] = org.u
+        self._v[slot] = 0.0
+        self._v[slot, :n] = org.v
         self._nc[slot] = n
         self._rad[slot] = org.radius
         self._owner[slot] = org
@@ -735,7 +790,9 @@ class EmbodiedWorld:
                      b["repro_cd"], b["eaten"], self._act, self._W, self._rx, self._ry, self._nx,
                      self._ny, self._isb, self._mir, SENSE_CROSS, self._nc, self._rad, self.fx, self.fy,
                      self.falive, self.ftimer, WORLD_SIZE, SENSE_R, SENSE_GAIN, FOOD_REGROW, MIN_AGE,
-                     MAX_AGE, REPRO_TH, died, ready, self._u, SENSE_ORG_GAIN, mouth)
+                     MAX_AGE, REPRO_TH, died, ready, self._u, SENSE_ORG_GAIN, mouth,
+                     self._v, b["hormone"], HORMONE_GAIN, HORMONE_DECAY, HORMONE_FIX,
+                     HORMONE_SRC, HORMONE_STATE_FIX, self._yoke, b["hstate"])
         _contact(order, b["x"], b["y"], self._rad, self._nc, b["energy"], mouth, died, ready, killer,
                  CONTACT, PREDATION, PRED_RATIO, PRED_GAIN_PER_CELL, WORLD_SIZE)
 

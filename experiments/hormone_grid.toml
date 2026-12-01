@@ -1,0 +1,11 @@
+# State-driven body hormone: hunger and meal secretion in uniform and patchy food, with the
+# hormone-free baseline (docs/adr/body-hormone.md). The behaviour assay runs on the result:
+# scripts/hormone_assay.py --dir results/hormone_grid/patch/meal
+out = "results/hormone_grid"
+ticks = 50000
+snap = 1000
+seeds = 10
+
+[axes]
+food = ["uniform", "patch"]
+hormone = ["off", "hunger", "meal"]
